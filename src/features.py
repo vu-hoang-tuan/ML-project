@@ -221,6 +221,7 @@ def build_rossmann_dataset(
     val_days: int = 48,
     standardize_numeric: bool = True,
     holdout_end: str | pd.Timestamp | None = None,
+    horizon: int | None = None,
 ) -> RossmannDataset:
     """
     Build leak-free chronological train / validation / test matrices from Rossmann CSVs.
@@ -228,6 +229,7 @@ def build_rossmann_dataset(
     holdout_end: last day of the validation window. Default: last day of train.csv.
     Rows of train.csv after holdout_end are discarded entirely, so an earlier
     holdout_end gives an earlier fold for rolling-origin cross-validation.
+    Set val_days=0 to fit on 100% of train.csv up to holdout_end (for Kaggle test submission).
     """
     data_dir = Path(data_dir)
     train_df = pd.read_csv(data_dir / "train.csv", low_memory=False)
@@ -555,7 +557,10 @@ def build_rossmann_dataset(
     E_cols = _extended_global_features(full, open_grid, d_idx, s_idx, n_days, binary_cols, X_num, num_idx, fit_mask)
     cutoff_idx = int((cutoff_date - min_date).days)
     origin_test_idx = int((holdout_end - min_date).days)
-    O_cols = _origin_features(full, log_sales_grid, d_idx, s_idx, fallback_lag, fit_mask, cutoff_idx, origin_test_idx, val_days)
+    origin_horizon = horizon if horizon is not None else (val_days if val_days > 0 else 48)
+    O_cols = _origin_features(
+        full, log_sales_grid, d_idx, s_idx, fallback_lag, fit_mask, cutoff_idx, origin_test_idx, origin_horizon
+    )
     E_cols.update(O_cols)
     E_names = list(E_cols.keys())
     E_all = np.empty((len(full), len(E_names)), dtype=np.float32)

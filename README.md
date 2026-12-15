@@ -307,7 +307,18 @@ python run_all.py                    # toàn bộ pipeline, khoảng 4 giờ tr�
 python run_all.py --only hier        # chỉ phần hierarchical model và so sánh với tree ensemble
 python run_all.py --only precond     # chỉ chạy một stage
 python run_all.py --from baselines   # chạy từ một stage trở đi
+python experiments/hierarchical_forecast.py submit  # train 100% train.csv ở chế độ Blend và xuất file nộp Kaggle
 ```
+
+**Chạy trực tiếp trên Kaggle Notebook (chế độ Blend):**
+Import file [`kaggle_blend_submission.ipynb`](kaggle_blend_submission.ipynb) (hoặc chạy 2 dòng sau trong một Kaggle Notebook đã gắn input *Rossmann Store Sales* và bật Internet):
+
+```bash
+!rm -rf ML-project && git clone --depth 1 https://github.com/vu-hoang-tuan/ML-project.git
+!python ML-project/experiments/hierarchical_forecast.py submit
+```
+
+Lệnh `submit` tự động nhận diện `/kaggle/input/rossmann-store-sales`, huấn luyện **Blend (Hierarchical Ridge + LightGBM)** trên 100% `train.csv` và xuất `/kaggle/working/submission.csv` (hỗ trợ thêm `--solver silver`, `--data-dir`, `--out`).
 
 Mỗi stage chạy trong một process riêng để giới hạn bộ nhớ. Stage `report` biên dịch `report/main.pdf` nếu máy có `pdflatex` (MiKTeX hoặc TeX Live).
 

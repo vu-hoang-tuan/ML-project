@@ -17,9 +17,11 @@ Commands (each runs in its own process to keep RAM below ~8 GB):
     python experiments/hierarchical_forecast.py final             # final holdout evaluation
     python experiments/hierarchical_forecast.py optim             # solver comparison on the final model
     python experiments/hierarchical_forecast.py summarize         # tables (CSV)
+    python experiments/hierarchical_forecast.py submit            # full-train Blend Kaggle submission
 """
 from __future__ import annotations
 
+import argparse
 import gc
 import itertools
 import json
@@ -54,8 +56,8 @@ TREE_MODELS = ["LightGBM", "XGBoost", "HistGradientBoosting", "RandomForest"]
 class Fold:
     """Global matrix Xg (float32), local matrix L and store index for train / val / test."""
 
-    def __init__(self, holdout_end: str):
-        ds = build_rossmann_dataset(ROOT / "rossmann-store-sales", val_days=48, holdout_end=holdout_end)
+    def __init__(self, holdout_end: str | None, data_dir: str | Path = ROOT / "rossmann-store-sales", val_days: int = 48):
+        ds = build_rossmann_dataset(data_dir, val_days=val_days, holdout_end=holdout_end)
         p0 = ds.n_dense_features
         base_names = ds.feature_names[:p0] + ds.E_names
         idx = {n: i for i, n in enumerate(base_names)}
@@ -366,6 +368,135 @@ def error_analysis(sel):
     print(ea.round(4).to_string(index=False))
 
 
+def _resolve_submit_paths(data_dir: str | None, out_path: str | None) -> tuple[Path, Path]:
+    """Auto-detect Kaggle input/working directories or fall back to local workspace paths."""
+    if data_dir is not None:
+        resolved_data = Path(data_dir)
+    else:
+        candidates = [
+            Path("/kaggle/input/rossmann-store-sales"),
+            Path("/kaggle/input/competitions/rossmann-store-sales"),
+            ROOT / "rossmann-store-sales",
+        ]
+        kaggle_in = Path("/kaggle/input")
+        if kaggle_in.is_dir():
+            for child in sorted(kaggle_in.iterdir()):
+                if child.is_dir() and child not in candidates:
+                    candidates.append(child)
+        resolved_data = next((p for p in candidates if (p / "train.csv").is_file()), ROOT / "rossmann-store-sales")
+
+    if out_path is not None:
+        resolved_out = Path(out_path)
+    elif Path("/kaggle/working").is_dir():
+        resolved_out = Path("/kaggle/working/submission.csv")
+    else:
+        resolved_out = ROOT / "results" / "submission_blend.csv"
+    return resolved_data, resolved_out
+
+
+def _load_blend_config() -> tuple[float, float, float, float]:
+    """Return CV-selected (tau, lam_s, blend_weight, blend_shift)."""
+    sel_path = OUT / "selection.json"
+    if sel_path.is_file():
+        sel = json.loads(sel_path.read_text())
+        tau = float(sel["best_hier"].split(",")[0].split("=")[1])
+        ls = float(sel["best_hier"].split(",")[1].split("=")[1])
+        return tau, ls, float(sel["blend_weight"]), float(sel["blend_shift"])
+    return 3.0, 1e-4, 0.3, -0.0075282664207925315
+
+
+def cmd_submit(argv: list[str] | None = None):
+    """Train the CV-selected Blend (Hierarchical Ridge + LightGBM) on 100% of train.csv
+    and write a Kaggle-ready submission CSV."""
+    ap = argparse.ArgumentParser(prog="hierarchical_forecast.py submit")
+    ap.add_argument("--data-dir", default=None, help="Directory containing train.csv, test.csv, store.csv")
+    ap.add_argument("--out", default=None, help="Output CSV path (default: /kaggle/working/submission.csv on Kaggle)")
+    ap.add_argument("--solver", choices=("exact", "silver"), default="exact",
+                    help="Solver for Hierarchical Ridge: exact Schur complement or block-preconditioned Silver GD")
+    ap.add_argument("--seed", type=int, default=0, help="Random seed for LightGBM")
+    args = ap.parse_args(argv or [])
+
+    data_dir, out_path = _resolve_submit_paths(args.data_dir, args.out)
+    if not (data_dir / "train.csv").is_file():
+        raise FileNotFoundError(f"train.csv not found in {data_dir}. Pass --data-dir explicitly.")
+
+    tau, ls, blend_weight, blend_shift = _load_blend_config()
+    t0 = time.perf_counter()
+    print(f"[submit] data_dir={data_dir} | out={out_path} | solver={args.solver}", flush=True)
+    print(f"[submit] config: tau={tau}, lam_g={LAM_G}, lam_s={ls}, "
+          f"blend_weight={blend_weight:.2f}, bias_factor={np.exp(blend_shift):.4f}", flush=True)
+
+    F = Fold(holdout_end=None, data_dir=data_dir, val_days=0)
+    print(f"[submit] full train ready: Xg={F.Xg.shape}, test_open={F.Xt.shape}, "
+          f"local k={F.k} ({time.perf_counter() - t0:.1f}s)", flush=True)
+
+    # 1. Hierarchical Ridge on 100% of train.csv
+    t1 = time.perf_counter()
+    g = HierGram.from_data(F.Xg, F.L, F.s, F.y, weights=np.exp(-F.age / tau))
+    model = HierRidge(g, LAM_G, ls)
+    if args.solver == "silver":
+        from src.optimizers import run_precomputed_gd
+        from src.schedules import silver_strongly_convex_schedule
+
+        pc = BlockPrecond(model)
+        pm = PrecondModel(model, pc)
+        Mu, mu = pm.extreme_eigs(tol=1e-6)
+        view = GDView(pm.objective, pm.grad, model.dim, Mu, mu, "block")
+        res = run_precomputed_gd(view, silver_strongly_convex_schedule(512, view.M, view.m), eval_every=1)
+        w = pc.to_w(res.w_best_iterate if res.w_best_iterate is not None else res.w_final)
+        del pc, pm, view, res
+    else:
+        w = model.solve_exact()
+    z_hier = predict(F.p, w, F.Xt, F.Lt, F.st, F.k)
+    print(f"[submit] Hierarchical Ridge ({args.solver}) done in {time.perf_counter() - t1:.1f}s", flush=True)
+    del g, model, w, F.L, F.Lv, F.Lt
+    gc.collect()
+
+    # 2. LightGBM on 100% of train.csv
+    import lightgbm as lgb
+
+    t2 = time.perf_counter()
+    Xtr = np.column_stack([F.Xg, F.s.astype(np.float32)])
+    F.Xg = None
+    F.s = None
+    gc.collect()
+    lgb_model = lgb.LGBMRegressor(
+        n_estimators=1500, learning_rate=0.05, num_leaves=127, min_child_samples=50,
+        subsample=0.8, subsample_freq=1, colsample_bytree=0.8, random_state=args.seed,
+        n_jobs=-1, verbose=-1,
+    )
+    lgb_model.fit(Xtr, F.y, categorical_feature=[Xtr.shape[1] - 1])
+    del Xtr
+    gc.collect()
+    z_lgb = lgb_model.predict(np.column_stack([F.Xt, F.st.astype(np.float32)]))
+    del lgb_model
+    gc.collect()
+    print(f"[submit] LightGBM done in {time.perf_counter() - t2:.1f}s", flush=True)
+
+    # 3. Blend in log space + bias correction -> Kaggle submission CSV
+    z_blend = F.offset + blend_weight * z_hier + (1.0 - blend_weight) * z_lgb + blend_shift
+    sales_pred, _ = evaluate_predictions(z_blend, F.test_meta, y_true_sales=None)
+    sub = pd.DataFrame({
+        "Id": F.test_meta["Id"].values.astype(np.int32),
+        "Sales": np.round(sales_pred, 2),
+    })
+
+    if len(sub) != len(F.test_meta) or sub["Sales"].isna().any() or (sub["Sales"] < 0).any():
+        raise RuntimeError("Submission sanity check failed (invalid row count, NaN, or negative sales).")
+    closed_mask = F.test_meta["Open"].values <= 0.5
+    if np.any(sub.loc[closed_mask, "Sales"].values != 0.0):
+        raise RuntimeError("Submission sanity check failed (non-zero sales on closed stores).")
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    sub.to_csv(out_path, index=False)
+    print(
+        f"[submit] Saved {out_path} ({len(sub):,} rows) in {time.perf_counter() - t0:.1f}s | "
+        f"open mean={sub.loc[~closed_mask, 'Sales'].mean():,.1f}, "
+        f"zeros={int((sub['Sales'] == 0).sum()):,}",
+        flush=True,
+    )
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "help"
     if cmd == "fold":
@@ -376,5 +507,7 @@ if __name__ == "__main__":
         cmd_optim()
     elif cmd == "summarize":
         cmd_summarize()
+    elif cmd == "submit":
+        cmd_submit(sys.argv[2:])
     else:
         print(__doc__)
