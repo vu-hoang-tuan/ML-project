@@ -1,0 +1,49 @@
+==============================================================================
+RETAIL DEMAND FORECASTING WITH PRECOMPUTED SILVER GD STEP SIZES
+==============================================================================
+
+[1/6] Building leak-free Rossmann sparse design matrices (48-day holdout)...
+  -> Train open rows : 798,454 x 3,432 features (nnz = 34,515,075, density = 1.26%)
+  -> Val total rows  : 53,520 (open: 45,884, cutoff > 2015-06-13)
+  -> Test total rows : 41,088 (open: 35,104)
+
+[2/6] Precomputing exact Hessian Gram matrix & eigenvalue spectrum...
+  -> Gram + full eigenspectrum computed in 9.37s | L_max = 9.928082, min positive eig = 1.779e-05, rank = 3402/3432
+
+[3/6] Running Benchmark 1: Ridge Regression (Strongly-Convex Quadratic)...
+  -> Ridge (l2=0.0005): M=9.9286, m=0.00050, kappa=19,857.2 | Closed-form Val RMSPE = 0.1407
+     * Constant GD (2/(M+m))              | gap=4.308e-02 | Val RMSPE=0.3528 | time=15.80s
+     * Silver Strongly-Convex (Part I)    | gap=5.233e-03 | Val RMSPE=0.1767 | time=14.96s
+     * Chebyshev (Young 1953)             | gap=2.238e-27 | Val RMSPE=0.1407 | time=15.29s
+     * Nesterov AGD (Momentum)            | gap=1.027e-16 | Val RMSPE=0.1407 | time=15.23s
+
+[4/6] Running Benchmark 2: Lasso Regression (Composite Smooth Convex + L1)...
+  -> Lasso (l1=2e-05): M=9.9281, m=0 (non-strongly convex) | Ref sparsity = 97.7%
+     * Constant (1/M)                     | gap=3.629e-04 | sparsity=97.3% | Val RMSPE=0.1413
+     * Silver Proximal (COLT'25)          | gap=5.317e-06 | sparsity=97.6% | Val RMSPE=0.1417
+     * FISTA (Momentum)                   | gap=1.250e-08 | sparsity=97.6% | Val RMSPE=0.1417
+
+[5/6] Running Benchmark 3: Elastic Net (Strongly-Convex Composite Optimization)...
+  -> ElasticNet (l1=1.5e-05, l2=0.0005): M=9.9286, m=0.00050, kappa=19,857.2
+     * Constant (1/M)                     | gap=2.354e-04 | sparsity=97.1% | Val RMSPE=0.1411 | div=False
+     * Silver Proximal (COLT'25)          | gap=5.824e-07 | sparsity=97.4% | Val RMSPE=0.1413 | div=False
+     * Silver Proximal Restarted (n*=2047) | gap=5.824e-07 | sparsity=97.4% | Val RMSPE=0.1413 | div=False
+     * Chebyshev (Young 1953)             | gap=4.778e-09 | sparsity=97.3% | Val RMSPE=0.1413 | div=False
+     * V-FISTA (Momentum)                 | gap=7.858e-16 | sparsity=97.4% | Val RMSPE=0.1413 | div=False
+
+[6/6] Running Benchmark 4: L2-Huber Regression (Non-Quadratic Smooth Convex)...
+  -> Computing L-BFGS-B high-precision ground truth for Huber-L2 (delta=0.12, l2=0.002)...
+  -> Huber-L2 (delta=0.12, l2=0.002): M=9.9301, m=0.00200, kappa=4,965.0
+     * Constant GD (2/(M+m))              | gap=2.842e-04 | Val RMSPE=0.1395 | div=False | time=22.99s
+     * Silver Strongly-Convex (Part I)    | gap=4.431e-05 | Val RMSPE=0.1403 | div=False | time=25.51s
+     * Chebyshev (Young 1953)             | gap=1.616e-02 | Val RMSPE=0.3466 | div=False | time=26.96s
+     * Nesterov AGD (Momentum)            | gap=3.569e-07 | Val RMSPE=0.1396 | div=False | time=23.92s
+
+==============================================================================
+DONE in 618.5s!
+  * Best Silver Forecast Model : Huber-L2 (delta=0.12, l2=0.002) [Silver Strongly-Convex (Part I)] (Val RMSPE = 0.1403)
+  * Summary Table              : D:\Retail-Demand-Forecasting-\results\metrics_summary.csv
+  * Convergence Traces         : D:\Retail-Demand-Forecasting-\results\convergence_traces.csv
+  * Kaggle Test Submission     : D:\Retail-Demand-Forecasting-\results\submission_silver.csv (41,088 rows)
+  * Visual HTML Dashboard      : D:\Retail-Demand-Forecasting-\results\dashboard.html
+==============================================================================

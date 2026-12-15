@@ -1,0 +1,46 @@
+% ============================================================
+\section{Kết luận và hướng phát triển}\label{sec:conclusion}
+% ============================================================
+\paragraph{Kết luận.} Báo cáo đã xây dựng một hệ thống dự báo doanh số 48 ngày cho 1.115 cửa hàng Rossmann, trong đó cả
+model lẫn thuật toán huấn luyện đều khai thác cấu trúc phân cấp của dữ liệu bán lẻ. Các kết quả chính gồm:
+\begin{enumerate}
+  \item \textbf{Hierarchical regularized linear model}, với hệ số chung và 40 hệ số riêng cho mỗi cửa hàng được shrink
+        bằng penalty theo từng tầng, giảm RMSPE trên holdout từ 0{,}1407 (Ridge phẳng) xuống 0{,}1182 và đạt $R^2$ trên
+        thang log cao nhất trong các model đơn lẻ (0{,}927). Model vẫn là một bài toán regularized least squares convex,
+        có nghiệm duy nhất và hệ số diễn giải được.
+  \item \textbf{So với tree ensemble}, trên bốn cửa sổ rolling-origin, hierarchical Ridge tốt hơn RandomForest ở mọi cửa
+        sổ và kém LightGBM, XGBoost từ 0{,}002 đến 0{,}015 RMSPE, đổi lại thời gian huấn luyện ngắn hơn 14--43 lần. Phân
+        tích sai số cho thấy phần lớn khoảng cách ở fold có chênh lệch lớn nhất đến từ 0{,}4\% số dòng, ứng với các cửa
+        hàng mở cửa vào ngày lễ. Kết hợp hierarchical Ridge với LightGBM cho kết quả tốt nhất trên cả bốn cửa sổ (RMSPE
+        0{,}1099 trên holdout), chứng tỏ hai họ model bổ sung cho nhau.
+  \item \textbf{Cấu trúc arrowhead} của Gram matrix cho phép lưu hierarchical model bằng khoảng $2{,}3\cdot10^7$ số thay
+        vì $2\cdot10^9$, tìm nghiệm chính xác bằng Schur complement, và thực hiện mỗi iteration GD trong khoảng 25 ms với
+        chi phí không phụ thuộc vào số dòng dữ liệu.
+  \item \textbf{Preconditioned Silver GD}: block preconditioner theo đúng cấu trúc của model giảm condition number của
+        hierarchical Ridge khoảng 2.000 lần (từ $4\cdot10^5$ xuống 193{,}5). Khi đó Silver đạt objective gap $10^{-10}$ sau
+        287 iteration, nhanh hơn constant step size 3 lần mà không cần momentum. Trên Ridge phẳng, block preconditioning
+        giảm $\kappa$ từ 19.857 xuống 11{,}9; trên Lasso và Elastic Net, Jacobi preconditioning giảm objective gap của
+        Silver Proximal GD từ 170 đến 940 lần.
+  \item \textbf{Best-iterate output} là cần thiết khi áp dụng Silver schedule cho bài toán strongly convex: iterate tại
+        dyadic checkpoint rơi đúng sau step size lớn nhất, và trên Ridge phẳng có objective gap lớn hơn best iterate
+        khoảng 2.900 lần.
+\end{enumerate}
+
+\paragraph{Hạn chế.} Khi đứng riêng, hierarchical Ridge chưa vượt được LightGBM và XGBoost: các tương tác bậc cao mà
+tree model tự học phải được đưa vào linear model thông qua feature engineering. Silver vẫn cần nhiều iteration hơn
+Nesterov ($\kappa^{0{,}79}$ so với $\kappa^{0{,}5}$), một giới hạn lý thuyết đã biết của các step size schedule không dùng
+momentum. Block preconditioning không áp dụng trực tiếp được cho penalty $\ell_1$, vì khi đó proximal operator mất tính
+separable. Ngoài ra, siêu tham số của tree model được đặt theo các cấu hình thông dụng và chưa được tìm kiếm kỹ như của
+hierarchical model.
+
+\paragraph{Hướng phát triển.}
+\begin{enumerate}[label=(\roman*)]
+  \item Bổ sung Empirical Bayes profile mô tả phản ứng của từng cửa hàng khi mở cửa vào ngày lễ, nhắm vào nguồn sai số
+        chính được xác định ở Mục~\ref{sec:exp-errors}.
+  \item Dùng penalty riêng cho từng nhóm hệ số local ($\Lambda_s$ không đồng nhất), hoặc thêm một tầng theo loại cửa hàng;
+        cả hai mở rộng đều giữ nguyên cấu trúc của Gram matrix.
+  \item Kết hợp Proximal GD với block metric và proximal operator giải xấp xỉ, nhằm mở rộng block preconditioning cho
+        Lasso và Elastic Net.
+  \item Áp dụng projected GD với Silver schedule cho các ràng buộc về dấu, chẳng hạn yêu cầu hệ số khuyến mãi không âm;
+        trường hợp này cũng nằm trong phạm vi kết quả của \cite{ba2025}.
+\end{enumerate}

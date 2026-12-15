@@ -1,0 +1,358 @@
+% ============================================================
+\section{Thực nghiệm}\label{sec:exp}
+% ============================================================
+Phần thực nghiệm nhằm trả lời ba câu hỏi:
+\begin{enumerate}[label=(\roman*)]
+  \item Hierarchical model đạt chất lượng dự báo như thế nào so với linear model phẳng và các tree ensemble, và sai số
+        còn lại đến từ đâu? (\S\ref{sec:exp-forecast}, \S\ref{sec:exp-errors})
+  \item Preconditioned Silver GD huấn luyện hierarchical model hiệu quả đến mức nào? (\S\ref{sec:exp-hier-solver})
+  \item Các kết luận về step size có đúng trên nhiều lớp bài toán khác nhau hay không? (\S\ref{sec:exp-steps})
+\end{enumerate}
+Mọi thực nghiệm được thực hiện trên CPU của một laptop (Intel Core i5-1155G7, 4 nhân, 8 GB RAM).
+
+% ------------------------------------------------------------
+\subsection{Thiết lập đánh giá}\label{sec:exp-setup}
+% ------------------------------------------------------------
+\paragraph{Rolling-origin evaluation.} Kết luận rút ra từ một holdout duy nhất có thể phụ thuộc vào giai đoạn được chọn.
+Vì vậy, đánh giá được thực hiện trên bốn cửa sổ 48 ngày liên tiếp (Bảng~\ref{tab:windows}). Với mỗi cửa sổ, toàn bộ
+pipeline được chạy lại với ngày cắt tương ứng: feature, profile lịch sử, ngưỡng spline và tham số chuẩn hóa chỉ sử dụng
+dữ liệu trước cửa sổ; lịch mở cửa và lịch khuyến mãi trong cửa sổ được giữ nguyên vì được biết trước. Ba cửa sổ đầu đóng
+vai trò các fold cross-validation, dùng để chọn mọi siêu tham số; cửa sổ cuối là holdout, chỉ dùng để báo cáo kết quả.
+
+\begin{table}[H]
+\centering\small
+\caption{Các cửa sổ đánh giá.}\label{tab:windows}
+\begin{tabular}{llrr}
+\toprule
+Vai trò & Cửa sổ dự báo & Số dòng huấn luyện & Số dòng đánh giá\\
+\midrule
+CV fold 1 & 21/01--09/03/2015 & 665.915 & 45.753\\
+CV fold 2 & 10/03--26/04/2015 & 711.668 & 43.721\\
+CV fold 3 & 27/04--13/06/2015 & 755.389 & 43.065\\
+Holdout & 14/06--31/07/2015 & 798.454 & 45.884\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Các model so sánh.} Mọi model dùng chung bộ 465 global feature (tree model được bổ sung mã cửa hàng) và cùng
+biến mục tiêu $\log(1+\text{Sales})$.
+\begin{itemize}
+  \item \textbf{Hierarchical Ridge}: $\lambda_g=5\cdot10^{-4}$; lưới $\lambda_s\in\{2{,}5;\,5;\,10;\,20;\,40\}\cdot10^{-5}$ và
+        $\tau\in\{1{,}5;\,2;\,3;\,5\}$ năm (20 cấu hình), mỗi cấu hình được giải chính xác bằng Schur complement.
+  \item \textbf{LightGBM}: 1.500 cây, 127 lá, learning rate 0{,}05, subsample và colsample 0{,}8, mã cửa hàng được khai báo
+        là categorical feature.
+  \item \textbf{XGBoost}: 1.500 cây, độ sâu tối đa 10, learning rate 0{,}05, \texttt{tree\_method=hist}.
+  \item \textbf{HistGradientBoosting} (scikit-learn): 600 cây, 127 lá, learning rate 0{,}08.
+  \item \textbf{RandomForest}: 60 cây; mỗi cây dùng 30\% số dòng, mỗi lần chia xét 20\% số feature.
+  \item \textbf{Blend}: $a\,\hat y_{\text{hier}}+(1-a)\,\hat y_{\text{LightGBM}}$ trên thang log, với
+        $a\in\{0;\,0{,}1;\,\dots;\,1\}$.
+\end{itemize}
+Cấu hình $(\tau,\lambda_s)$, hệ số hiệu chỉnh bias $e^\delta$ của từng model và trọng số blend $a$ đều được chọn theo RMSPE
+trung bình trên ba fold CV. Cấu hình được chọn là $\tau=3$, $\lambda_s=10^{-4}$ (nằm bên trong lưới) và $a=0{,}3$.
+
+% ------------------------------------------------------------
+\subsection{Chất lượng dự báo}\label{sec:exp-forecast}
+% ------------------------------------------------------------
+Bảng~\ref{tab:rolling} và Hình~\ref{fig:rolling} trình bày RMSPE trên cả bốn cửa sổ; Bảng~\ref{tab:holdout} bổ sung
+$R^2$ trên thang log và thời gian huấn luyện trên holdout.
+
+\begin{table}[H]
+\centering\small
+\caption{RMSPE trên bốn cửa sổ 48 ngày (đã hiệu chỉnh bias bằng hệ số chọn trên CV).}\label{tab:rolling}
+\begin{tabular}{lccccc}
+\toprule
+Model & Fold 1 & Fold 2 & Fold 3 & Holdout & Trung bình\\
+\midrule
+Blend (Hierarchical Ridge + LightGBM) & \textbf{0{,}1754} & \textbf{0{,}1093} & \textbf{0{,}1004} & \textbf{0{,}1099} & \textbf{0{,}1237}\\
+LightGBM & 0{,}1761 & 0{,}1127 & 0{,}1026 & 0{,}1149 & 0{,}1266\\
+XGBoost & 0{,}1829 & 0{,}1135 & 0{,}1063 & 0{,}1138 & 0{,}1291\\
+HistGradientBoosting & 0{,}1875 & 0{,}1143 & 0{,}1081 & 0{,}1156 & 0{,}1313\\
+Hierarchical Ridge & 0{,}1812 & 0{,}1159 & 0{,}1180 & 0{,}1182 & 0{,}1333\\
+RandomForest & 0{,}1960 & 0{,}1290 & 0{,}1266 & 0{,}1265 & 0{,}1445\\
+\midrule
+Ridge phẳng (3.432 feature) & -- & -- & -- & 0{,}1407 & --\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Kết quả trên holdout 14/06--31/07/2015.}\label{tab:holdout}
+\begin{tabular}{lccr}
+\toprule
+Model & RMSPE & $R^2$ (log) & Thời gian huấn luyện\\
+\midrule
+Blend (Hierarchical Ridge + LightGBM) & \textbf{0{,}1099} & \textbf{0{,}929} & --\\
+XGBoost & 0{,}1138 & 0{,}921 & 781 s\\
+LightGBM & 0{,}1149 & 0{,}917 & 257 s\\
+HistGradientBoosting & 0{,}1156 & 0{,}916 & 710 s\\
+Hierarchical Ridge & 0{,}1182 & 0{,}927 & \textbf{18 s}\\
+RandomForest & 0{,}1265 & 0{,}911 & 277 s\\
+Ridge phẳng (3.432 feature) & 0{,}1407 & 0{,}896 & 3 s\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/fig9_rolling.pdf}
+\caption{RMSPE của từng model trên bốn cửa sổ 48 ngày.}\label{fig:rolling}
+\end{figure}
+
+\paragraph{So với linear model phẳng.} Hierarchical Ridge giảm RMSPE trên holdout từ 0{,}1407 xuống 0{,}1182 (giảm 16\%)
+và tăng $R^2$ trên thang log từ 0{,}896 lên 0{,}927. Hai model có cùng dạng hàm mục tiêu và được huấn luyện bằng cùng họ
+thuật toán; khác biệt đến từ cấu trúc hệ số theo cửa hàng và bộ feature mở rộng.
+
+\paragraph{So với tree ensemble.} Hierarchical Ridge tốt hơn RandomForest trên cả bốn cửa sổ và tốt hơn XGBoost,
+HistGradientBoosting ở fold 1; ở các cửa sổ còn lại, model kém các gradient boosting model từ 0{,}002 đến 0{,}015 RMSPE.
+Trên holdout, hierarchical Ridge lại có $R^2$ (log) cao nhất trong các model đơn lẻ. Nói cách khác, model giải thích
+phương sai tốt nhất nhưng mắc sai số tương đối lớn trên một số ít dòng, vốn bị RMSPE phạt nặng; Mục~\ref{sec:exp-errors}
+phân tích các dòng này.
+
+\paragraph{Chi phí tính toán.} Hierarchical Ridge được huấn luyện trong 18 s, trong đó khoảng 14 s dành cho một lần duyệt
+dữ liệu để tích lũy Gram matrix, tức nhanh hơn LightGBM 14 lần và XGBoost 43 lần. Toàn bộ lưới 20 cấu hình chỉ
+cần khoảng 5 phút cho mỗi fold. Các cấu hình tốt nhất chênh lệch nhau khoảng 0{,}0002 RMSPE trung bình, cho thấy model ít
+nhạy với siêu tham số.
+
+\paragraph{Blend.} Kết hợp hierarchical Ridge với LightGBM cho kết quả tốt nhất trên cả bốn cửa sổ, giảm RMSPE trung bình
+2{,}3\% so với LightGBM và giảm 3{,}4\% trên holdout so với XGBoost. Điều này cho thấy hai họ model mắc những loại sai số
+khác nhau: linear model ngoại suy được xu hướng và hiệu ứng lịch, còn tree model nắm bắt được các tương tác bậc cao.
+
+\paragraph{Fold 1.} Cửa sổ này khó với mọi model (RMSPE từ 0{,}175 đến 0{,}196). Phân tích sai số cho thấy 15\% tổng bình
+phương sai số đến từ một dòng duy nhất (cửa hàng 898 đạt doanh số 124 € ngày 31/01/2015, so với khoảng 2.000 € thường
+ngày), và ngày 16/02/2015 (lễ hội Carnival ở vùng Rhine, không được ghi nhận trong dữ liệu) có sai số lớn ở nhiều cửa
+hàng.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/fig7_baselines.pdf}
+\caption{RMSPE trên holdout của mọi model, bao gồm naive forecast và các linear model phẳng.}\label{fig:baselines}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/fig8_forecast.pdf}
+\caption{Tổng doanh số theo ngày trên holdout: giá trị thực tế và dự báo của hierarchical Ridge. Các điểm gần 0 ứng với
+ngày Chủ nhật, khi phần lớn cửa hàng đóng cửa.}\label{fig:forecast}
+\end{figure}
+
+% ------------------------------------------------------------
+\subsection{Phân tích sai số: cửa hàng mở cửa vào ngày lễ}\label{sec:exp-errors}
+% ------------------------------------------------------------
+Phân rã sai số theo ngày ở fold 3 cho thấy khoảng cách giữa hierarchical Ridge và LightGBM tập trung vào ba ngày lễ toàn
+quốc: 01/05, lễ Thăng Thiên (14/05) và Whit Monday (25/05/2015). Vào những ngày này chỉ một số ít cửa hàng mở cửa, và
+doanh số của chúng dao động từ 0{,}13 đến 3{,}0 lần mức thường ngày tùy cửa hàng; mỗi cửa hàng chỉ có khoảng 6 ngày như
+vậy trong lịch sử. LightGBM dùng mã cửa hàng để tách riêng từng trường hợp, trong khi hierarchical model chỉ có hệ số ngày
+lễ chung cho toàn chuỗi.
+
+\begin{table}[H]
+\centering\small
+\caption{RMSPE tính trên mọi dòng và khi loại các dòng cửa hàng mở cửa vào ngày lễ (chỉ dùng để chẩn đoán).}\label{tab:errors}
+\begin{tabular}{lrcccc}
+\toprule
+& & \multicolumn{2}{c}{Mọi dòng} & \multicolumn{2}{c}{Loại dòng mở cửa ngày lễ}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Cửa sổ & Số dòng mở cửa ngày lễ & Hierarchical & LightGBM & Hierarchical & LightGBM\\
+\midrule
+Fold 2 & 49 (0{,}11\%) & 0{,}1159 & 0{,}1127 & 0{,}1105 & 0{,}1088\\
+Fold 3 & 172 (0{,}40\%) & 0{,}1180 & 0{,}1026 & 0{,}1041 & 0{,}1002\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Theo Bảng~\ref{tab:errors}, chỉ 0{,}4\% số dòng tạo nên phần lớn khoảng cách ở fold 3: trên 99{,}6\% số dòng còn lại,
+chênh lệch giữa hai model giảm từ 0{,}015 xuống 0{,}004. Fold 1 và holdout không chứa dòng nào thuộc loại này. Kết quả chỉ
+ra một hướng cải thiện cụ thể: bổ sung Empirical Bayes profile mô tả phản ứng của từng cửa hàng khi mở cửa vào ngày lễ,
+cùng dạng với các profile hiện có. Lưu ý rằng các dòng này không bị loại khỏi đánh giá chính thức; bảng trên chỉ phục vụ
+mục đích chẩn đoán.
+
+% ------------------------------------------------------------
+\subsection{Huấn luyện hierarchical Ridge bằng preconditioned Silver GD}\label{sec:exp-hier-solver}
+% ------------------------------------------------------------
+Bài toán huấn luyện là hierarchical Ridge với cấu hình đã chọn ($d=45.065$, $N=798.454$, $\tau=3$, $\lambda_s=10^{-4}$).
+Hằng số $M$ được tính bằng thuật toán Lanczos trên toán tử $v\mapsto Hv$. Với bài toán không preconditioning, $m$ được
+lấy bằng cận dưới $\min(\lambda_g,\lambda_s)=10^{-4}$; cận này gần như chặt vì intercept chung và intercept của từng cửa
+hàng tạo ra các hướng gần suy biến của $G$. Mọi solver chạy 1.024 iteration từ $w_0=0$ và được so sánh với nghiệm chính
+xác.
+
+\begin{table}[H]
+\centering\small
+\caption{Huấn luyện hierarchical Ridge: objective gap và số iteration cần để đạt từng ngưỡng (--: không đạt sau 1.024
+iteration).}\label{tab:hier-solver}
+\resizebox{\linewidth}{!}{\begin{tabular}{llccccc}
+\toprule
+Preconditioner & Solver & Gap sau 1.024 iteration & Tới $10^{-6}$ & Tới $10^{-8}$ & Tới $10^{-10}$ & Val RMSPE\\
+\midrule
+Không & Constant $2/(M{+}m)$ & $1{,}6\cdot10^{-3}$ & -- & -- & -- & 0{,}1256\\
+($\kappa=396.926$) & Silver (Part I) & $7{,}5\cdot10^{-4}$ & -- & -- & -- & 0{,}1236\\
+      & Nesterov (momentum) & $5{,}0\cdot10^{-5}$ & -- & -- & -- & 0{,}1191\\
+\midrule
+Block & Constant $2/(M{+}m)$ & $4{,}4\cdot10^{-12}$ & 438 & 653 & 873 & 0{,}1182\\
+($\kappa=193{,}5$) & Silver (Part I) & $<10^{-15}$ & 115 & 199 & 287 & 0{,}1182\\
+      & Nesterov (momentum) & $<10^{-15}$ & 47 & 81 & 117 & 0{,}1182\\
+\midrule
+\multicolumn{2}{l}{Nghiệm chính xác (Schur complement)} & 0 & & & & 0{,}1182\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/fig10_hier_solvers.pdf}
+\caption{Objective gap khi huấn luyện hierarchical Ridge, không có và có block preconditioning.}\label{fig:hier-solver}
+\end{figure}
+
+Từ Bảng~\ref{tab:hier-solver} và Hình~\ref{fig:hier-solver} rút ra bốn nhận xét.
+\begin{itemize}
+  \item Hierarchical model khó tối ưu hơn model phẳng rất nhiều: $\kappa\approx4\cdot10^5$, lớn gấp 20 lần. Khi không có
+        preconditioning, sau 1.024 iteration cả ba solver đều chưa đạt độ chính xác cần thiết cho dự báo (RMSPE từ 0{,}119
+        đến 0{,}126, so với 0{,}1182 của nghiệm chính xác).
+  \item Block preconditioner (Mục~\ref{sec:hier-precond}) giảm $\kappa$ khoảng 2.000 lần, xuống còn 193{,}5. Chi phí tính
+        preconditioner, gồm phân tích Cholesky một block $465\times465$ và 1.115 block $40\times40$, dưới 1 giây.
+  \item Khi có preconditioning, Silver đạt objective gap $10^{-6}$ sau 115 iteration, nhanh hơn constant step size 3{,}8
+        lần; tỉ lệ này phù hợp về bậc độ lớn với dự đoán lý thuyết ($\kappa^{0{,}786}\approx63$ so với $\kappa\approx194$).
+        Nesterov vẫn nhanh hơn (47 iteration), đúng với thứ tự $\kappa^{1/2}<\kappa^{0{,}786}$; tuy nhiên cả ba solver
+        đều hội tụ tới nghiệm có RMSPE trùng với nghiệm chính xác. Đường hội tụ của Silver có dạng răng cưa đặc trưng:
+        objective tăng tạm thời sau mỗi step size dài rồi giảm mạnh, đúng hiện tượng mà best-iterate output xử lý.
+  \item Nhờ cấu trúc arrowhead, mỗi iteration mất khoảng 25 ms, không phụ thuộc vào số dòng dữ liệu; 1.024 iteration mất
+        khoảng 25 s, cùng bậc với thời gian tích lũy Gram matrix.
+\end{itemize}
+
+% ------------------------------------------------------------
+\subsection{Step size trên các model phẳng}\label{sec:exp-steps}
+% ------------------------------------------------------------
+Để kiểm chứng lý thuyết Silver trên cả bốn lớp bài toán (quadratic; composite convex; composite strongly convex; smooth
+nhưng không bậc hai), phần này sử dụng bộ feature phẳng $d=3.432$, với đầy đủ phổ của Hessian. Bảng~\ref{tab:bench} liệt
+kê bốn bài toán. Nghiệm tham chiếu $w^*$ được tính bằng công thức đóng (Ridge), FISTA với adaptive restart \cite{odonoghue} ở độ chính xác
+cao (Lasso, Elastic Net) và L-BFGS-B (Huber--L2). Mọi solver khởi tạo từ $w_0=0$. Hai tiêu chí đánh giá là objective gap
+$F(w)-F^*$, luôn đo theo biến gốc $w$ để các preconditioner so sánh được với nhau, và RMSPE trên holdout.
+
+\begin{table}[h]
+\centering\small
+\caption{Bốn bài toán dùng để đánh giá step size.}\label{tab:bench}
+\resizebox{\linewidth}{!}{\begin{tabular}{llccl}
+\toprule
+Bài toán & Lớp hàm & $\kappa$ & Horizon $n$ & Các solver được so sánh\\
+\midrule
+Ridge ($\lambda_2=5\!\cdot\!10^{-4}$) & quadratic, strongly convex & 19.857 & 2.048 & Constant $\frac{2}{M+m}$, Silver (Part I), Chebyshev, Nesterov\\
+Lasso ($\lambda_1=2\!\cdot\!10^{-5}$) & composite, convex & $\infty$ & 2.047 & ISTA $\frac1M$, Silver Proximal, FISTA\\
+Elastic Net ($\lambda_1=1{,}5\!\cdot\!10^{-5}$, $\lambda_2=5\!\cdot\!10^{-4}$) & composite, strongly convex & 19.857 & 2.047 & ISTA, Silver Proximal, Chebyshev, V-FISTA\\
+Huber--L2 ($\delta=0{,}12$, $\lambda_2=2\!\cdot\!10^{-3}$) & smooth, không bậc hai & 4.965 & 256 & Constant, Silver (Part I), Chebyshev, Nesterov\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsubsection{Silver step size khi chưa preconditioning}\label{sec:exp-plain}
+Bảng~\ref{tab:plain} so sánh các step size schedule trên bài toán gốc. Objective gap được báo cáo là giá trị nhỏ nhất tại
+các dyadic checkpoint ($2^k$ hoặc $2^k-1$), tức các thời điểm mà lý thuyết đưa ra bảo đảm.
+
+\begin{table}[H]
+\centering\small
+\caption{So sánh các step size schedule khi chưa preconditioning (objective gap tại dyadic checkpoint).}\label{tab:plain}
+\begin{tabular}{llcccc}
+\toprule
+Bài toán & Solver & $n$ & Gap $F-F^*$ & Sparsity & Val RMSPE\\
+\midrule
+Ridge   & Constant $2/(M{+}m)$ & 2.048 & $4{,}31\cdot10^{-2}$ & -- & 0{,}3528\\
+        & Silver (Part I) & 2.048 & $5{,}23\cdot10^{-3}$ & -- & 0{,}1767\\
+        & Chebyshev & 2.048 & $2{,}2\cdot10^{-27}$ & -- & 0{,}1407\\
+        & Nesterov (momentum) & 2.048 & $1{,}0\cdot10^{-16}$ & -- & 0{,}1407\\
+\midrule
+Lasso   & ISTA $1/M$ & 2.047 & $3{,}63\cdot10^{-4}$ & 97{,}3\% & 0{,}1413\\
+        & Silver Proximal & 2.047 & $5{,}32\cdot10^{-6}$ & 97{,}6\% & 0{,}1417\\
+        & FISTA (momentum) & 2.047 & $1{,}25\cdot10^{-8}$ & 97{,}6\% & 0{,}1417\\
+\midrule
+Elastic Net & ISTA $1/M$ & 2.047 & $2{,}35\cdot10^{-4}$ & 97{,}1\% & 0{,}1411\\
+        & Silver Proximal & 2.047 & $5{,}82\cdot10^{-7}$ & 97{,}4\% & 0{,}1413\\
+        & Chebyshev (chu kỳ 64) & 2.047 & $4{,}8\cdot10^{-9}$ & 97{,}3\% & 0{,}1413\\
+        & V-FISTA (momentum) & 2.047 & $7{,}9\cdot10^{-16}$ & 97{,}4\% & 0{,}1413\\
+\midrule
+Huber--L2 & Constant $2/(M{+}m)$ & 256 & $2{,}84\cdot10^{-4}$ & -- & 0{,}1395\\
+        & Silver (Part I) & 256 & $4{,}43\cdot10^{-5}$ & -- & 0{,}1403\\
+        & Chebyshev & 256 & $1{,}62\cdot10^{-2}$ & -- & 0{,}3466\\
+        & Nesterov (momentum) & 256 & $3{,}57\cdot10^{-7}$ & -- & 0{,}1396\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Không cần momentum, Silver schedule cho objective gap nhỏ hơn constant step size trên cả bốn bài toán: nhỏ hơn 68 lần
+trên Lasso, 404 lần trên Elastic Net và 6{,}4 lần trên Huber--L2. Các phương pháp có momentum vẫn nhanh hơn, phù hợp với
+lý thuyết ($\kappa^{0{,}79}$ so với $\kappa^{0{,}5}$). Lasso đưa khoảng 97{,}6\% hệ số về 0, chỉ giữ lại khoảng 84 trong
+số 3.432 feature, trong khi RMSPE gần như không đổi.
+
+Chebyshev schedule minh họa khác biệt giữa hàm bậc hai và hàm convex tổng quát. Trên Ridge, Chebyshev đạt độ chính xác
+máy. Trên Huber--L2, cùng schedule đó không hội tụ (gap $1{,}6\cdot10^{-2}$, RMSPE 0{,}347) do Hessian thay đổi theo $w$,
+trong khi Silver vẫn hội tụ đúng như Theorem 1.1 bảo đảm (Hình~\ref{fig:huber}).
+
+Riêng trên Ridge, Silver chỉ tốt hơn constant step size 8 lần và RMSPE còn cao (0{,}1767). Hình~\ref{fig:ridge} chỉ ra
+nguyên nhân: objective gap tại iteration 2.000 chỉ khoảng $3\cdot10^{-6}$ nhưng tăng lên $5{,}2\cdot10^{-3}$ tại iteration
+2.048, ngay sau step size lớn nhất. Trong khi đó, khoảng cách tương đối tới nghiệm đạt 0{,}0028, nhỏ hơn cận lý thuyết
+$\tau_{2048}=0{,}081$. Đây chính là hiện tượng mà best-iterate output (\S\ref{sec:best}) hướng tới.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/fig2_ridge.pdf}
+\caption{Ridge ($\kappa=19.857$), chưa preconditioning. Trái: objective gap. Phải: khoảng cách tương đối tới nghiệm, đại
+lượng được Theorem 1.1 bảo đảm; tam giác đánh dấu cận $\tau_{2048}=0{,}081$.}\label{fig:ridge}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/fig3_lasso_enet.pdf}
+\caption{Proximal GD trên Lasso và Elastic Net (trục hoành theo thang log). Silver Proximal nằm giữa ISTA và FISTA, phù
+hợp với thứ tự rate $O(n^{-1})$, $O(n^{-1{,}27})$, $O(n^{-2})$.}\label{fig:lasso}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/fig4_huber.pdf}
+\caption{Huber--L2 (hàm không bậc hai): Chebyshev schedule không hội tụ, trong khi Silver vẫn hội tụ.}\label{fig:huber}
+\end{figure}
+
+\subsubsection{Hiệu quả của preconditioned Silver GD}\label{sec:exp-precond}
+Các bảng dưới đây so sánh từng cấu hình preconditioner. Với Silver, mỗi lần chạy được báo cáo theo hai cách trả về
+nghiệm: iterate tại dyadic checkpoint và best iterate. Cột ``Iter.\ tới $\varepsilon$'' cho biết iteration đầu tiên đạt
+ngưỡng objective gap nêu trong chú thích của bảng.
+
+\input{sections/precond_tables}
+
+\paragraph{Best-iterate output.} Trên Ridge, trong cùng một lần chạy Silver, best iterate có objective gap
+$1{,}8\cdot10^{-6}$, so với $5{,}2\cdot10^{-3}$ tại dyadic checkpoint, tức nhỏ hơn khoảng 2.900 lần; RMSPE giảm từ
+0{,}1767 xuống 0{,}1408, xấp xỉ nghiệm chính xác (0{,}1407). Khi đó, Silver tốt hơn constant step size khoảng 24.000 lần.
+Với Lasso, Elastic Net và Huber--L2, hai cách trả về nghiệm cho cùng kết quả. Điều này phù hợp với lý thuyết: định lý của
+\cite{ba2025} bảo đảm trực tiếp giá trị $F$ tại các checkpoint $2^k-1$, nên iterate tại checkpoint cũng là best iterate.
+
+\paragraph{Jacobi preconditioning.} Jacobi preconditioning giảm objective gap của Silver Proximal GD khoảng 170 lần trên
+Lasso (từ $5{,}3\cdot10^{-6}$ xuống $3{,}1\cdot10^{-8}$) và khoảng 940 lần trên Elastic Net (từ $5{,}8\cdot10^{-7}$ xuống
+$6{,}2\cdot10^{-10}$), mặc dù $\kappa$ tăng nhẹ. Kết quả này xác nhận vai trò của thừa số $M\|w_0-w^*\|^2$ trong cận lý
+thuyết. Silver Proximal kết hợp Jacobi đạt objective gap $10^{-6}$ trên Lasso sau 1.026 iteration, trong khi phiên bản
+không preconditioning vẫn chưa đạt ngưỡng này sau 2.047 iteration. Trên Ridge, Jacobi kết hợp best-iterate output cho
+objective gap $8{,}6\cdot10^{-9}$. Trên Huber--L2, mức cải thiện chỉ khoảng 2 lần do cận $\tilde m$ dùng để tính schedule
+còn bảo thủ.
+
+\paragraph{Block preconditioning.} Đây là cấu hình cho cải thiện lớn nhất. Với $\kappa=11{,}9$, mọi solver đạt objective
+gap $10^{-10}$ sau vài chục iteration, trong khi khi chưa preconditioning chưa solver nào đạt ngưỡng này sau 2.048
+iteration. Thứ tự giữa các solver vẫn đúng như lý thuyết: constant step size cần 54 iteration, Silver 38 và Nesterov 28.
+Khoảng cách giữa Silver và momentum, vốn lớn hơn một bậc độ lớn khi chưa preconditioning, thu hẹp còn 10 iteration.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/fig5_precond_ridge_huber.pdf}
+\caption{Objective gap theo iteration (thang log) với các preconditioner. Nét liền: Silver; nét chấm: constant step size.
+Với block preconditioning, Ridge đạt độ chính xác máy sau vài chục iteration.}\label{fig:precond-ridge}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/fig6_precond_lasso_enet.pdf}
+\caption{Proximal GD trên Lasso và Elastic Net, có và không có Jacobi preconditioning. Với cùng số iteration, Silver
+Proximal kết hợp Jacobi cho objective gap nhỏ hơn 2 đến 3 bậc độ lớn.}\label{fig:precond-lasso}
+\end{figure}
+
+\subsubsection{So sánh với solver của scikit-learn}
+Trên cùng bộ feature phẳng, các model huấn luyện bằng Silver GD đạt chất lượng tương đương solver chính xác của
+scikit-learn (Ridge với Cholesky: 0{,}1407; Lasso và Elastic Net với coordinate descent: 0{,}1417 và 0{,}1412), nghĩa là
+Silver GD tối ưu đủ chính xác cho mục đích dự báo. Với Lasso và Elastic Net, Proximal GD trên Gram matrix mất 8{,}5 s và
+5{,}5 s, nhanh hơn coordinate descent của scikit-learn (96--100 s) hơn 10 lần. Mọi model phẳng đều dừng ở RMSPE khoảng
+0{,}140, chỉ tốt hơn không đáng kể so với naive forecast bằng Empirical Bayes profile (0{,}1425). Như vậy, giới hạn nằm ở
+cấu trúc của model chứ không ở thuật toán tối ưu; đây chính là động cơ của hierarchical model.

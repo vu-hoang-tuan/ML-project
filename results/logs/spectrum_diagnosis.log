@@ -1,0 +1,9 @@
+   lambda_2  ...                                                                         TopEigvec_Features
+0    0.0005  ...  Hist_StoreDOW_Mean, Lag_4wk_Mean, Hist_StoreDOWPromo_Mean, Hist_Store_Mean, Lag_364d, ...
+1    0.0005  ...                                                                                        NaN
+2    0.0005  ...                                                                                        NaN
+3    0.0020  ...  Hist_StoreDOW_Mean, Lag_4wk_Mean, Hist_StoreDOWPromo_Mean, Hist_Store_Mean, Lag_364d, ...
+4    0.0020  ...                                                                                        NaN
+5    0.0020  ...                                                                                        NaN
+
+[6 rows x 7 columns]

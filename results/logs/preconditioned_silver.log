@@ -1,0 +1,46 @@
+[0] Ridge: building dataset & Gram matrix ...
+   Ridge      none Constant GD 2/(M+m)                best iterate       kappa=  19857.2 gap=4.308e-02 RMSPE=0.3528
+   Ridge      none Silver Strongly-Convex (Part I)    dyadic checkpoint  kappa=  19857.2 gap=5.233e-03 RMSPE=0.1767
+   Ridge      none Silver Strongly-Convex (Part I)    best iterate  kappa=  19857.2 gap=1.815e-06 RMSPE=0.1408
+   Ridge      none Nesterov AGD (Momentum)            final iterate      kappa=  19857.2 gap=0.000e+00 RMSPE=0.1407
+   Ridge      jacobi   Constant GD 2/(M+m)                best iterate       kappa=  22219.2 gap=3.780e-02 RMSPE=0.2836
+   Ridge      jacobi   Silver Strongly-Convex (Part I)    dyadic checkpoint  kappa=  22219.2 gap=5.509e-03 RMSPE=0.1669
+   Ridge      jacobi   Silver Strongly-Convex (Part I)    best iterate  kappa=  22219.2 gap=8.602e-09 RMSPE=0.1407
+   Ridge      jacobi   Nesterov AGD (Momentum)            final iterate      kappa=  22219.2 gap=6.939e-17 RMSPE=0.1407
+   Ridge      block    Constant GD 2/(M+m)                best iterate       kappa=     11.9 gap=0.000e+00 RMSPE=0.1407
+   Ridge      block    Silver Strongly-Convex (Part I)    dyadic checkpoint  kappa=     11.9 gap=0.000e+00 RMSPE=0.1407
+   Ridge      block    Silver Strongly-Convex (Part I)    best iterate  kappa=     11.9 gap=0.000e+00 RMSPE=0.1407
+   Ridge      block    Nesterov AGD (Momentum)            final iterate      kappa=     11.9 gap=1.388e-17 RMSPE=0.1407
+Done Ridge in 459.7s -> D:\Retail-Demand-Forecasting-\results\preconditioning
+[0] Lasso: building dataset & Gram matrix ...
+   Lasso      none Constant 1/M                       best iterate       kappa=      inf gap=3.629e-04 RMSPE=0.1413
+   Lasso      none Silver Proximal (COLT'25)          dyadic checkpoint  kappa=      inf gap=5.317e-06 RMSPE=0.1417
+   Lasso      none Silver Proximal (COLT'25)          best iterate  kappa=      inf gap=5.317e-06 RMSPE=0.1417
+   Lasso      none FISTA (Momentum)                   final iterate      kappa=      inf gap=1.856e-08 RMSPE=0.1417
+   Lasso      jacobi   Constant 1/M                       best iterate       kappa=      inf gap=9.288e-05 RMSPE=0.1433
+   Lasso      jacobi   Silver Proximal (COLT'25)          dyadic checkpoint  kappa=      inf gap=3.108e-08 RMSPE=0.1417
+   Lasso      jacobi   Silver Proximal (COLT'25)          best iterate  kappa=      inf gap=3.108e-08 RMSPE=0.1417
+   Lasso      jacobi   FISTA (Momentum)                   final iterate      kappa=      inf gap=6.500e-09 RMSPE=0.1417
+Done Lasso in 450.3s -> D:\Retail-Demand-Forecasting-\results\preconditioning
+[0] ElasticNet: building dataset & Gram matrix ...
+   ElasticNet none Constant 1/M                       best iterate       kappa=  19857.2 gap=2.354e-04 RMSPE=0.1411
+   ElasticNet none Silver Proximal (COLT'25)          dyadic checkpoint  kappa=  19857.2 gap=5.824e-07 RMSPE=0.1413
+   ElasticNet none Silver Proximal (COLT'25)          best iterate  kappa=  19857.2 gap=5.824e-07 RMSPE=0.1413
+   ElasticNet none V-FISTA (Momentum)                 final iterate      kappa=  19857.2 gap=8.292e-16 RMSPE=0.1413
+   ElasticNet jacobi   Constant 1/M                       best iterate       kappa=  22219.2 gap=5.628e-05 RMSPE=0.1426
+   ElasticNet jacobi   Silver Proximal (COLT'25)          dyadic checkpoint  kappa=  22219.2 gap=6.172e-10 RMSPE=0.1413
+   ElasticNet jacobi   Silver Proximal (COLT'25)          best iterate  kappa=  22219.2 gap=6.172e-10 RMSPE=0.1413
+   ElasticNet jacobi   V-FISTA (Momentum)                 final iterate      kappa=  22219.2 gap=1.527e-16 RMSPE=0.1413
+Done ElasticNet in 452.7s -> D:\Retail-Demand-Forecasting-\results\preconditioning
+[0] Huber-L2: building dataset & Gram matrix ...
+   Huber-L2   none Constant GD 2/(M+m)                best iterate       kappa=   4965.0 gap=2.842e-04 RMSPE=0.1395
+   Huber-L2   none Silver Strongly-Convex (Part I)    dyadic checkpoint  kappa=   4965.0 gap=4.431e-05 RMSPE=0.1403
+   Huber-L2   none Silver Strongly-Convex (Part I)    best iterate  kappa=   4965.0 gap=4.431e-05 RMSPE=0.1403
+   Huber-L2   none Nesterov AGD (Momentum)            final iterate      kappa=   4965.0 gap=3.569e-07 RMSPE=0.1396
+   Huber-L2   jacobi   Constant GD 2/(M+m)                best iterate       kappa=   5788.3 gap=1.194e-04 RMSPE=0.1389
+   Huber-L2   jacobi   Silver Strongly-Convex (Part I)    dyadic checkpoint  kappa=   5788.3 gap=2.090e-05 RMSPE=0.1409
+   Huber-L2   jacobi   Silver Strongly-Convex (Part I)    best iterate  kappa=   5788.3 gap=2.090e-05 RMSPE=0.1409
+   Huber-L2   jacobi   Nesterov AGD (Momentum)            final iterate      kappa=   5788.3 gap=4.120e-07 RMSPE=0.1395
+Done Huber-L2 in 398.0s -> D:\Retail-Demand-Forecasting-\results\preconditioning
+merged -> D:\Retail-Demand-Forecasting-\results\preconditioning
+ALLDONE

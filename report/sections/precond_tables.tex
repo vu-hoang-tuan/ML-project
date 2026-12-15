@@ -1,0 +1,64 @@
+\begin{table}[H]\centering\small
+\caption{Kết quả trên Ridge ($n=2048$). Cột ``Iter.\ tới $\varepsilon$'' là iteration đầu tiên có $F-F^*\le10^{-10}$.}
+\begin{tabular}{llcccc}\toprule
+Preconditioner & Solver & $\kappa$ & Gap $F-F^*$ & Iter.\ tới $\varepsilon$ & Val RMSPE\\\midrule
+none & Constant & 19.857 & $4{,}3\cdot10^{-2}$ & $>$2048 & 0{,}3528\\
+ & Silver (dyadic checkpoint) & 19.857 & $5{,}2\cdot10^{-3}$ &  & 0{,}1767\\
+ & Silver (best iterate) & 19.857 & $1{,}8\cdot10^{-6}$ & $>$2048 & 0{,}1408\\
+ & Nesterov \emph{(momentum)} & 19.857 & $<\!10^{-16}$ & 1067 & 0{,}1407\\
+\midrule
+Jacobi & Constant & 22.219 & $3{,}8\cdot10^{-2}$ & $>$2048 & 0{,}2836\\
+ & Silver (dyadic checkpoint) & 22.219 & $5{,}5\cdot10^{-3}$ &  & 0{,}1669\\
+ & Silver (best iterate) & 22.219 & $8{,}6\cdot10^{-9}$ & $>$2048 & 0{,}1407\\
+ & Nesterov \emph{(momentum)} & 22.219 & $6{,}9\cdot10^{-17}$ & 1039 & 0{,}1407\\
+\midrule
+block & Constant & 11{,}9 & $<\!10^{-16}$ & 54 & 0{,}1407\\
+ & Silver (dyadic checkpoint) & 11{,}9 & $<\!10^{-16}$ &  & 0{,}1407\\
+ & Silver (best iterate) & 11{,}9 & $<\!10^{-16}$ & 38 & 0{,}1407\\
+ & Nesterov \emph{(momentum)} & 11{,}9 & $1{,}4\cdot10^{-17}$ & 28 & 0{,}1407\\
+\bottomrule\end{tabular}\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Kết quả trên Lasso ($n=2047$). Cột ``Iter.\ tới $\varepsilon$'' là iteration đầu tiên có $F-F^*\le10^{-6}$.}
+\begin{tabular}{llcccc}\toprule
+Preconditioner & Solver & $\kappa$ & Gap $F-F^*$ & Iter.\ tới $\varepsilon$ & Val RMSPE\\\midrule
+none & Constant & $\infty$ & $3{,}6\cdot10^{-4}$ & $>$2047 & 0{,}1413\\
+ & Silver (dyadic checkpoint) & $\infty$ & $5{,}3\cdot10^{-6}$ &  & 0{,}1417\\
+ & Silver (best iterate) & $\infty$ & $5{,}3\cdot10^{-6}$ & $>$2047 & 0{,}1417\\
+ & FISTA \emph{(momentum)} & $\infty$ & $1{,}9\cdot10^{-8}$ & 599 & 0{,}1417\\
+\midrule
+Jacobi & Constant & $\infty$ & $9{,}3\cdot10^{-5}$ & $>$2047 & 0{,}1433\\
+ & Silver (dyadic checkpoint) & $\infty$ & $3{,}1\cdot10^{-8}$ &  & 0{,}1417\\
+ & Silver (best iterate) & $\infty$ & $3{,}1\cdot10^{-8}$ & 1026 & 0{,}1417\\
+ & FISTA \emph{(momentum)} & $\infty$ & $6{,}5\cdot10^{-9}$ & 389 & 0{,}1417\\
+\bottomrule\end{tabular}\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Kết quả trên Elastic Net ($n=2047$). Cột ``Iter.\ tới $\varepsilon$'' là iteration đầu tiên có $F-F^*\le10^{-8}$.}
+\begin{tabular}{llcccc}\toprule
+Preconditioner & Solver & $\kappa$ & Gap $F-F^*$ & Iter.\ tới $\varepsilon$ & Val RMSPE\\\midrule
+none & Constant & 19.857 & $2{,}4\cdot10^{-4}$ & $>$2047 & 0{,}1411\\
+ & Silver (dyadic checkpoint) & 19.857 & $5{,}8\cdot10^{-7}$ &  & 0{,}1413\\
+ & Silver (best iterate) & 19.857 & $5{,}8\cdot10^{-7}$ & $>$2047 & 0{,}1413\\
+ & V-FISTA \emph{(momentum)} & 19.857 & $8{,}3\cdot10^{-16}$ & 783 & 0{,}1413\\
+\midrule
+Jacobi & Constant & 22.219 & $5{,}6\cdot10^{-5}$ & $>$2047 & 0{,}1426\\
+ & Silver (dyadic checkpoint) & 22.219 & $6{,}2\cdot10^{-10}$ &  & 0{,}1413\\
+ & Silver (best iterate) & 22.219 & $6{,}2\cdot10^{-10}$ & 1120 & 0{,}1413\\
+ & V-FISTA \emph{(momentum)} & 22.219 & $1{,}5\cdot10^{-16}$ & 719 & 0{,}1413\\
+\bottomrule\end{tabular}\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Kết quả trên Huber--L2 ($n=256$). Cột ``Iter.\ tới $\varepsilon$'' là iteration đầu tiên có $F-F^*\le10^{-6}$.}
+\begin{tabular}{llcccc}\toprule
+Preconditioner & Solver & $\kappa$ & Gap $F-F^*$ & Iter.\ tới $\varepsilon$ & Val RMSPE\\\midrule
+none & Constant & 4.965 & $2{,}8\cdot10^{-4}$ & $>$256 & 0{,}1395\\
+ & Silver (dyadic checkpoint) & 4.965 & $4{,}4\cdot10^{-5}$ &  & 0{,}1403\\
+ & Silver (best iterate) & 4.965 & $4{,}4\cdot10^{-5}$ & $>$256 & 0{,}1403\\
+ & Nesterov \emph{(momentum)} & 4.965 & $3{,}6\cdot10^{-7}$ & 228 & 0{,}1396\\
+\midrule
+Jacobi & Constant & 5.788 & $1{,}2\cdot10^{-4}$ & $>$256 & 0{,}1389\\
+ & Silver (dyadic checkpoint) & 5.788 & $2{,}1\cdot10^{-5}$ &  & 0{,}1409\\
+ & Silver (best iterate) & 5.788 & $2{,}1\cdot10^{-5}$ & $>$256 & 0{,}1409\\
+ & Nesterov \emph{(momentum)} & 5.788 & $4{,}1\cdot10^{-7}$ & 220 & 0{,}1395\\
+\bottomrule\end{tabular}\end{table}

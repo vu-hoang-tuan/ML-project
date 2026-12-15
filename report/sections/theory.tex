@@ -1,0 +1,112 @@
+% ============================================================
+\section{Cơ sở lý thuyết}\label{sec:theory}
+% ============================================================
+
+\subsection{Bài toán tối ưu và các lớp hàm}
+Mọi model trong báo cáo đều được huấn luyện bằng cách giải một bài toán composite optimization
+\begin{equation}\label{eq:composite}
+  \min_{w\in\mathbb{R}^d} F(w) = f(w) + h(w),
+\end{equation}
+trong đó $f$ convex và $M$-smooth ($\nabla f$ là $M$-Lipschitz), có thể $m$-strongly convex; $h$ convex, có thể không khả
+vi nhưng có proximal operator dạng đóng
+$\operatorname{prox}_{\alpha h}(v)=\arg\min_z\{h(z)+\tfrac{1}{2\alpha}\|z-v\|^2\}$.
+Condition number được định nghĩa là $\kappa = M/m$. Với ma trận dữ liệu $X\in\mathbb{R}^{N\times d}$, vector mục tiêu
+$y\in\mathbb{R}^N$ và Gram matrix $G=\tfrac1N X^\top X$, bốn model phẳng được xét là:
+\begin{itemize}
+  \item \textbf{Ridge}: $f(w)=\tfrac{1}{2N}\|Xw-y\|^2+\tfrac{\lambda_2}{2}\|w\|^2$ và $h\equiv0$, với
+        $M=\lambda_{\max}(G)+\lambda_2$, $m=\lambda_{\min}(G)+\lambda_2$.
+  \item \textbf{Lasso}: $h(w)=\lambda_1\|w\|_1$ và $\lambda_2=0$; bài toán convex nhưng không strongly convex ($m=0$).
+  \item \textbf{Elastic Net}: $\lambda_1>0$ và $\lambda_2>0$; bài toán vừa composite vừa strongly convex.
+  \item \textbf{Huber--L2}: $f(w)=\tfrac1N\sum_i\ell_\delta(x_i^\top w-y_i)+\tfrac{\lambda_2}{2}\|w\|^2$, với
+        $\ell_\delta(r)=\tfrac12r^2$ khi $|r|\le\delta$ và $\ell_\delta(r)=\delta(|r|-\tfrac\delta2)$ khi $|r|>\delta$.
+        Hàm này smooth và strongly convex nhưng không phải hàm bậc hai: Hessian thay đổi theo $w$.
+\end{itemize}
+Với $h(w)=\lambda_1\|w\|_1$, proximal operator là phép soft-thresholding
+$\operatorname{prox}_{\alpha h}(v)_i=\operatorname{sign}(v_i)\max(|v_i|-\alpha\lambda_1,0)$.
+
+\subsection{Gradient Descent với constant step size}
+Mọi solver không dùng momentum trong báo cáo đều có dạng GD, hoặc Proximal GD (ISTA) khi $h\neq0$:
+\begin{equation}\label{eq:gd}
+  w_{t+1}=\operatorname{prox}_{\alpha_t h}\bigl(w_t-\alpha_t\nabla f(w_t)\bigr),\qquad t=0,1,\dots,n-1.
+\end{equation}
+Tham số duy nhất của thuật toán là dãy step size $\{\alpha_t\}$. Lựa chọn quen thuộc là constant step size
+$\alpha_t\equiv 1/M$ hoặc $\alpha_t\equiv2/(M+m)$. Các giá trị này tối ưu khi chỉ xét một bước, nhưng cho độ phức tạp
+$O(\kappa\log\frac1\varepsilon)$ với hàm strongly convex và $O(1/\varepsilon)$ với hàm convex. Nesterov accelerated
+gradient và FISTA đạt lần lượt $O(\sqrt\kappa\log\frac1\varepsilon)$ và $O(1/\sqrt\varepsilon)$, nhưng cần thêm một biến
+momentum, nghĩa là thuật toán không còn là GD thuần túy.
+
+\subsection{Silver step size schedule}
+Ba bài báo nền tảng cùng trả lời câu hỏi: có thể tăng tốc GD chỉ bằng cách chọn lại dãy $\{\alpha_t\}$ hay không. Ý tưởng
+chính được gọi là \emph{stepsize hedging}. Step size ngắn tiến chậm trên các hướng có độ cong nhỏ; step size dài gây
+overshoot trên các hướng có độ cong lớn. Vì trường hợp xấu nhất của hai loại step size rơi vào những hàm khác nhau, một
+dãy đan xen thích hợp giữa chúng cho tiến bộ sau nhiều bước tốt hơn việc lặp lại step size tối ưu cho từng bước. Ký hiệu
+$\rho=1+\sqrt2$ là silver ratio và $\nu(i)$ là 2-adic valuation của $i$, tức số mũ lớn nhất $j$ sao cho $2^j\mid i$.
+
+\paragraph{Trường hợp smooth convex (Part II, \cite{ap2023b}).}
+Schedule có công thức tường minh
+\begin{equation}\label{eq:silver-convex}
+  \alpha_t=\frac{1+\rho^{\nu(t+1)-1}}{M},\qquad t=0,1,2,\dots,
+\end{equation}
+tạo thành dãy $[\sqrt2,\,2,\,\sqrt2,\,1+\sqrt2,\,\sqrt2,\,2,\,\sqrt2,\,1+\rho,\dots]/M$. Dãy này không đơn điệu, có cấu
+trúc fractal và chứa những step size vượt xa ngưỡng $2/M$, ngưỡng mà GD với constant step size sẽ phân kỳ
+(Hình~\ref{fig:schedules}). Với $n=2^k-1$,
+\[
+  f(w_n)-f^*\le r_k\,M\|w_0-w^*\|^2,\qquad r_k=\frac{1}{1+\sqrt{4\rho^{2k}-3}}\approx\frac{1}{2n^{\log_2\rho}},
+\]
+tức rate $O(n^{-\log_2\rho})\approx O(n^{-1{,}2716})$, nằm giữa $O(n^{-1})$ của constant step size và $O(n^{-2})$ của
+Nesterov.
+
+\paragraph{Trường hợp strongly convex (Part I, \cite{ap2023a}).}
+Schedule được xây dựng đệ quy theo $h^{(2n)}=[\tilde h^{(n)},a_{2n},\tilde h^{(n)},b_{2n}]$, trong đó $\tilde h^{(n)}$ là
+$h^{(n)}$ bỏ phần tử cuối, $a_n=\psi(y_n)$, $b_n=\psi(z_n)$ và $\psi(t)=\frac{1+\kappa t}{1+t}$ (chuẩn hóa $M=1$). Hai
+dãy $y_n$, $z_n$ bắt đầu từ $y_1=z_1=1/\kappa$ và
+\[
+  y_n=\frac{z_{n/2}}{\xi+\sqrt{1+\xi^2}},\qquad z_n=z_{n/2}\bigl(\xi+\sqrt{1+\xi^2}\bigr),\qquad \xi=1-z_{n/2}.
+\]
+\textbf{Theorem 1.1 \cite{ap2023a}.} Với $n$ là lũy thừa của 2, với mọi hàm có condition number $\kappa$ và mọi điểm
+khởi tạo $w_0$,
+\begin{equation}\label{eq:thm-part1}
+  \|w_n-w^*\|^2\le\tau_n\|w_0-w^*\|^2,\qquad \tau_n=\Bigl(\frac{1-z_n}{1+z_n}\Bigr)^2.
+\end{equation}
+Hệ quả là độ phức tạp $O(\kappa^{\log_\rho2}\log\frac1\varepsilon)\approx O(\kappa^{0{,}7864}\log\frac1\varepsilon)$. Rate
+có một phase transition tại $n^*\asymp\kappa^{\log_\rho2}$: nhanh hơn exponential khi $n\le n^*$ và exponential khi
+$n>n^*$. Cần lưu ý rằng Theorem 1.1 bảo đảm khoảng cách $\|w_n-w^*\|^2$ chứ không bảo đảm objective gap $f(w_n)-f^*$;
+chi tiết này đóng vai trò quan trọng ở Mục~\ref{sec:best}.
+
+\paragraph{Proximal GD (COLT 2025, \cite{ba2025}).}
+Bok và Altschuler chứng minh rằng cùng schedule \eqref{eq:silver-convex} cũng tăng tốc Proximal GD. Với $n=2^k-1$,
+\[
+  F(w_n)-F^*\le\frac{\rho}{4\sqrt2\,n^{\log_2\rho}}\,M\|w_0-w^*\|^2,
+\]
+và theo Corollary 2, độ phức tạp là $O(\kappa^{\log_\rho2}\log\frac1\varepsilon)$ khi $f$ strongly convex, thông qua phép
+restart theo chu kỳ. Kết quả này áp dụng trực tiếp cho ISTA trên Lasso và Elastic Net. Bài báo cũng lưu ý rằng với
+horizon $n$ tùy ý, có thể trả về best iterate thay cho iterate cuối cùng.
+
+\paragraph{So sánh với Chebyshev schedule \cite{young}.}
+Với hàm bậc hai, chọn step size bằng nghịch đảo các nghiệm của đa thức Chebyshev trên đoạn $[m,M]$ cho rate tối ưu
+$O(\sqrt\kappa\log\frac1\varepsilon)$, và thứ tự các step size không ảnh hưởng tới kết quả. Tuy nhiên, schedule này không
+có bảo đảm cho hàm convex tổng quát hay khi có bước proximal, trong khi Silver schedule có bảo đảm trong cả hai trường hợp.
+Bảng~\ref{tab:rates} tóm tắt độ phức tạp của các phương pháp.
+
+\begin{table}[h]
+\centering\small
+\caption{Số iteration cần thiết (hai cột strongly convex bỏ qua thừa số $\log\frac1\varepsilon$).}\label{tab:rates}
+\begin{tabular}{lccc}
+\toprule
+Phương pháp & Quadratic, strongly convex & Strongly convex & Convex ($\varepsilon$-optimal)\\
+\midrule
+Constant step size & $\kappa$ & $\kappa$ & $\varepsilon^{-1}$\\
+Chebyshev & $\sqrt\kappa$ & không bảo đảm & ---\\
+Silver (không momentum) & $\kappa^{0{,}7864}$ & $\kappa^{0{,}7864}$ & $\varepsilon^{-0{,}7864}$\\
+Nesterov / FISTA (momentum) & $\sqrt\kappa$ & $\sqrt\kappa$ & $\varepsilon^{-1/2}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{figures/fig1_silver_schedules.pdf}
+\caption{Silver schedule. Trái: trường hợp smooth convex \eqref{eq:silver-convex}. Phải: trường hợp strongly convex với
+$\kappa=64$. Một số step size vượt xa ngưỡng $2/M$, nhưng thuật toán vẫn hội tụ nhờ cấu trúc fractal của
+schedule.}\label{fig:schedules}
+\end{figure}

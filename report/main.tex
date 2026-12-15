@@ -1,0 +1,74 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T5]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[vietnamese]{babel}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{positioning}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=3pt}
+\captionsetup{font=small,labelfont=bf}
+\renewcommand{\arraystretch}{1.15}
+
+\title{\textbf{Retail Demand Forecasting Using\\ Regularized Linear Models with\\
+Precomputed Gradient Descent Step Sizes}\\[6pt]
+\large Dự báo doanh số bán lẻ bằng regularized linear model\\ với step size tính trước cho Gradient Descent\\[4pt]
+\normalsize Báo cáo bài tập lớn}
+\author{Nhóm thực hiện: \makebox[6.6cm]{\dotfill}\\ Giảng viên hướng dẫn: \makebox[5.6cm]{\dotfill}}
+\date{Tháng 12/2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Báo cáo xây dựng hệ thống dự báo doanh số 48 ngày cho 1.115 cửa hàng thuộc bộ dữ liệu Rossmann Store Sales bằng
+regularized linear model. Đóng góp chính là một \emph{hierarchical regularized linear model}, trong đó mỗi cửa hàng có 40
+hệ số riêng được shrink về hệ số chung bằng penalty theo từng tầng, với tổng cộng 45.065 tham số. Cấu trúc arrowhead của
+Gram matrix cho phép lưu trữ model với dung lượng nhỏ hơn 100 lần so với ma trận đầy đủ, tìm nghiệm chính xác bằng Schur
+complement, và huấn luyện bằng Gradient Descent với chi phí mỗi iteration không phụ thuộc vào số dòng dữ liệu. Model được
+huấn luyện bằng Silver step size schedule \cite{ap2023a,ba2025}, một dãy step size tính trước giúp tăng tốc GD mà không
+cần momentum, kết hợp với block preconditioner theo cấu trúc của model và best-iterate output. Preconditioner giảm
+condition number khoảng 2.000 lần (từ $4\cdot10^5$ xuống 193{,}5), và Silver GD đạt objective gap $10^{-10}$ sau 287
+iteration. Đánh giá rolling-origin trên bốn cửa sổ 48 ngày cho thấy hierarchical model giảm RMSPE trên holdout từ 0{,}141
+(linear model phẳng) xuống 0{,}118 và tốt hơn RandomForest; so với LightGBM và XGBoost, model kém 0{,}002--0{,}015 RMSPE
+nhưng huấn luyện nhanh hơn 14--43 lần. Kết hợp với LightGBM cho kết quả tốt nhất (RMSPE 0{,}110). Phân tích sai số chỉ ra
+rằng phần lớn khoảng cách còn lại tập trung ở 0{,}4\% số dòng.
+\end{abstract}
+
+\tableofcontents
+\vspace{1em}
+
+\input{sections/intro}
+\input{sections/theory}
+\input{sections/data}
+\input{sections/method}
+\input{sections/experiments}
+\input{sections/conclusion}
+
+\begin{thebibliography}{99}
+\bibitem{ap2023a} J.~M. Altschuler, P.~A. Parrilo. \emph{Acceleration by Stepsize Hedging I: Multi-Step Descent and the Silver Stepsize Schedule}. arXiv:2309.07879, 2023 (J.~ACM, 2025).
+\bibitem{ap2023b} J.~M. Altschuler, P.~A. Parrilo. \emph{Acceleration by Stepsize Hedging II: Silver Stepsize Schedule for Smooth Convex Optimization}. arXiv:2309.16530, 2023 (Math.~Programming, 2024).
+\bibitem{ba2025} J.~Bok, J.~M. Altschuler. \emph{Accelerating Proximal Gradient Descent via Silver Stepsizes}. Proc.~COLT 2025, PMLR 291. arXiv:2412.05497.
+\bibitem{young} D.~Young. \emph{On Richardson's method for solving linear systems with positive definite matrices}. J.~Math.~Physics 32, 1953.
+\bibitem{nesterov} Y.~Nesterov. \emph{A method for solving the convex programming problem with convergence rate $O(1/k^2)$}. Soviet Math.~Dokl., 1983.
+\bibitem{fista} A.~Beck, M.~Teboulle. \emph{A fast iterative shrinkage-thresholding algorithm for linear inverse problems}. SIAM J.~Imaging Sci., 2009.
+\bibitem{odonoghue} B.~O'Donoghue, E.~Candès. \emph{Adaptive restart for accelerated gradient schemes}. Found.~Comput.~Math., 2015.
+\bibitem{lightgbm} G.~Ke, Q.~Meng, T.~Finley, T.~Wang, W.~Chen, W.~Ma, Q.~Ye, T.-Y.~Liu. \emph{LightGBM: A Highly Efficient Gradient Boosting Decision Tree}. NeurIPS, 2017.
+\bibitem{xgboost} T.~Chen, C.~Guestrin. \emph{XGBoost: A Scalable Tree Boosting System}. Proc.~KDD, 2016.
+\bibitem{grinsztajn} L.~Grinsztajn, E.~Oyallon, G.~Varoquaux. \emph{Why do tree-based models still outperform deep learning on typical tabular data?} NeurIPS Datasets and Benchmarks, 2022.
+\bibitem{guo2016} C.~Guo, F.~Berkhahn. \emph{Entity Embeddings of Categorical Variables}. arXiv:1604.06737, 2016.
+\bibitem{gelman} A.~Gelman, J.~Hill. \emph{Data Analysis Using Regression and Multilevel/Hierarchical Models}. Cambridge University Press, 2007.
+\bibitem{tashman} L.~J. Tashman. \emph{Out-of-sample tests of forecasting accuracy: an analysis and review}. International Journal of Forecasting 16(4), 2000.
+\bibitem{kaggle} Kaggle. \emph{Rossmann Store Sales} competition, 2015. \url{https://www.kaggle.com/competitions/rossmann-store-sales}.
+\end{thebibliography}
+
+\end{document}

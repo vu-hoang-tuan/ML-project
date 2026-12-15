@@ -1,0 +1,71 @@
+
+===== stage: hier =====
+
+$ D:\Retail-Demand-Forecasting-\.venv\Scripts\python.exe experiments/hierarchical_forecast.py fold 2015-03-09
+[2015-03-09] data ready: train (665915, 465) (0 outlier rows removed), local k=40, 110s
+[2015-03-09] hierarchical grid done
+[2015-03-09] LightGBM: 0.1778 (440s)
+[2015-03-09] XGBoost: 0.1837 (973s)
+[2015-03-09] HistGradientBoosting: 0.1906 (591s)
+[2015-03-09] RandomForest: 0.1977 (198s)
+  done in 2527s
+
+$ D:\Retail-Demand-Forecasting-\.venv\Scripts\python.exe experiments/hierarchical_forecast.py fold 2015-04-26
+[2015-04-26] data ready: train (711668, 465) (0 outlier rows removed), local k=40, 42s
+[2015-04-26] hierarchical grid done
+[2015-04-26] LightGBM: 0.1129 (572s)
+[2015-04-26] XGBoost: 0.1133 (701s)
+[2015-04-26] HistGradientBoosting: 0.1137 (602s)
+[2015-04-26] RandomForest: 0.1286 (337s)
+  done in 2451s
+
+$ D:\Retail-Demand-Forecasting-\.venv\Scripts\python.exe experiments/hierarchical_forecast.py fold 2015-06-13
+[2015-06-13] data ready: train (755389, 465) (0 outlier rows removed), local k=40, 83s
+[2015-06-13] hierarchical grid done
+[2015-06-13] LightGBM: 0.1020 (338s)
+[2015-06-13] XGBoost: 0.1061 (610s)
+[2015-06-13] HistGradientBoosting: 0.1085 (650s)
+[2015-06-13] RandomForest: 0.1257 (312s)
+  done in 2162s
+
+$ D:\Retail-Demand-Forecasting-\.venv\Scripts\python.exe experiments/hierarchical_forecast.py final
+===== regrid + final (widened hierarchical grid) =====
+[2015-03-09] regrid done: 20 hierarchical configs
+[2015-04-26] regrid done: 20 hierarchical configs
+[2015-06-13] regrid done: 20 hierarchical configs
+$ hierarchical_forecast.py final
+selection: tau=3.0,lam_s=0.0001 blend weight 0.30000000000000004
+[final] LightGBM done (257s)
+[final] XGBoost done (781s)
+[final] HistGradientBoosting done (710s)
+[final] RandomForest done (277s)
+                                Model  Val_RMSPE  Val_RMSPE_no_correction   Log_R2  Train_sec  Bias_factor
+                   Hierarchical Ridge   0.118152                 0.120101 0.926987  17.575900       0.9925
+                             LightGBM   0.114928                 0.113791 0.916509 256.696233       0.9900
+                              XGBoost   0.113755                 0.113599 0.920731 780.752784       0.9950
+                 HistGradientBoosting   0.115586                 0.112997 0.916069 709.904507       0.9850
+                         RandomForest   0.126500                 0.127764 0.911360 276.970440       0.9925
+Blend (Hierarchical Ridge + LightGBM)   0.109861                 0.109794 0.928832        NaN       0.9925
+$ hierarchical_forecast.py optim
+kappa: none=3.969e+05 (M=39.69, m=0.0001, 1s)  block=193.5 (7s)
+{'Preconditioner': 'none', 'Solver': 'Constant', 'kappa': 396925.54999276955, 'Iterations': 1024, 'Gap_final': 0.0015871626613452525, 'Gap_best': 0.0015871626613452525, 'Iter_to_1e-6': None, 'Iter_to_1e-8': None, 'Iter_to_1e-10': None, 'Val_RMSPE_best': 0.1256170649312458, 'Sec': 25.331766499963123}
+{'Preconditioner': 'none', 'Solver': 'Silver', 'kappa': 396925.54999276955, 'Iterations': 1024, 'Gap_final': 0.000779427596967551, 'Gap_best': 0.000754115550590094, 'Iter_to_1e-6': None, 'Iter_to_1e-8': None, 'Iter_to_1e-10': None, 'Val_RMSPE_best': 0.1236070010667807, 'Sec': 24.45708480000758}
+{'Preconditioner': 'none', 'Solver': 'Nesterov', 'kappa': 396925.54999276955, 'Iterations': 1024, 'Gap_final': 5.025925566926048e-05, 'Gap_best': 4.969987743368154e-05, 'Iter_to_1e-6': None, 'Iter_to_1e-8': None, 'Iter_to_1e-10': None, 'Val_RMSPE_best': 0.11912253899726659, 'Sec': 24.99963420003769}
+{'Preconditioner': 'block', 'Solver': 'Constant', 'kappa': 193.51442767774367, 'Iterations': 1024, 'Gap_final': 4.363107097837826e-12, 'Gap_best': 4.363107097837826e-12, 'Iter_to_1e-6': 438, 'Iter_to_1e-8': 653, 'Iter_to_1e-10': 873, 'Val_RMSPE_best': 0.11815188552482948, 'Sec': 27.431008899904555}
+{'Preconditioner': 'block', 'Solver': 'Silver', 'kappa': 193.51442767774367, 'Iterations': 1024, 'Gap_final': 0.0, 'Gap_best': 0.0, 'Iter_to_1e-6': 115, 'Iter_to_1e-8': 199, 'Iter_to_1e-10': 287, 'Val_RMSPE_best': 0.1181521209274464, 'Sec': 26.73568290003459}
+{'Preconditioner': 'block', 'Solver': 'Nesterov', 'kappa': 193.51442767774367, 'Iterations': 1024, 'Gap_final': 0.0, 'Gap_best': 0.0, 'Iter_to_1e-6': 47, 'Iter_to_1e-8': 81, 'Iter_to_1e-10': 117, 'Val_RMSPE_best': 0.11815212089348556, 'Sec': 26.988337100003264}
+$ hierarchical_forecast.py summarize
+Fold                                   2015-03-09  2015-04-26  2015-06-13  2015-07-31    Mean
+Model                                                                                        
+Blend (Hierarchical Ridge + LightGBM)      0.1754      0.1093      0.1004      0.1099  0.1237
+LightGBM                                   0.1761      0.1127      0.1026      0.1149  0.1266
+XGBoost                                    0.1829      0.1135      0.1063      0.1138  0.1291
+HistGradientBoosting                       0.1875      0.1143      0.1081      0.1156  0.1313
+Hierarchical Ridge                         0.1812      0.1159      0.1180      0.1182  0.1333
+RandomForest                               0.1960      0.1290      0.1266      0.1265  0.1445
+      Fold  Rows  Holiday_open_rows  Hierarchical_all  Hierarchical_excl_holiday_open  LightGBM_all  LightGBM_excl_holiday_open
+2015-03-09 45753                  0            0.1812                          0.1812        0.1761                      0.1761
+2015-04-26 43721                 49            0.1159                          0.1105        0.1127                      0.1088
+2015-06-13 43065                172            0.1180                          0.1041        0.1026                      0.1002
+2015-07-31 45884                  0            0.1182                          0.1182        0.1149                      0.1149
+All stages finished

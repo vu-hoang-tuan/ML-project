@@ -1,0 +1,12 @@
+(a) Naive seasonal baselines
+  Naive: same weekday 7 weeks ago (Lag 49)      RMSPE=0.3351  R2(log)=0.4468  fit=0.1s
+  Naive: EB mean of (Store, DOW, Promo)         RMSPE=0.1425  R2(log)=0.8786  fit=0.1s
+(b) Library linear solvers on identical 3,432 features
+  sklearn Ridge (Cholesky, alpha=5e-4)          RMSPE=0.1407  R2(log)=0.8955  fit=3.4s
+  sklearn Lasso (coord. descent, l1=2e-5)       RMSPE=0.1417  R2(log)=0.8936  fit=96.1s
+  sklearn ElasticNet (coord. descent)           RMSPE=0.1412  R2(log)=0.8945  fit=99.9s
+  SGDRegressor (squared loss, l2, 5 epochs)     RMSPE=0.1403  R2(log)=0.8954  fit=2.0s
+(c) Non-linear reference: HistGradientBoosting
+  HistGradientBoosting (600 trees, dense+StoreId) RMSPE=0.1158  R2(log)=0.9241  fit=66.1s
+Done in 282.0s -> D:\Retail-Demand-Forecasting-\results\baselines\baselines_summary.csv
+ALLDONE

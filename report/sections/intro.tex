@@ -1,0 +1,63 @@
+% ============================================================
+\section{Giới thiệu}\label{sec:intro}
+% ============================================================
+Dự báo doanh số theo từng cửa hàng và từng ngày là cơ sở cho các quyết định về tồn kho, nhân sự và khuyến mãi trong
+ngành bán lẻ. Với bài toán này, regularized linear model có ba ưu điểm rõ rệt: mỗi hệ số mang ý nghĩa định lượng trực
+tiếp (chẳng hạn mức tăng doanh số khi có khuyến mãi, hiệu ứng của thứ Bảy hay của tháng 12); bài toán huấn luyện là
+convex và có nghiệm duy nhất; và độ phức tạp của model được kiểm soát tường minh qua regularization. Hạn chế thường được
+nêu là độ chính xác: trên dữ liệu dạng bảng, các tree ensemble như LightGBM \cite{lightgbm} và XGBoost \cite{xgboost}
+thường đạt sai số thấp hơn đáng kể \cite{grinsztajn}.
+
+Báo cáo này xuất phát từ nhận định rằng phần lớn khoảng cách nói trên đến từ cấu trúc của linear model chứ không phải từ
+bản chất tuyến tính. Một linear model ``phẳng'' buộc mọi cửa hàng dùng chung hiệu ứng của thứ trong tuần, mùa vụ và
+khuyến mãi, trong khi tree model tự học được tương tác giữa cửa hàng và các yếu tố đó. Trên bộ dữ liệu Rossmann Store
+Sales (1.115 cửa hàng, horizon 48 ngày), báo cáo xây dựng một \emph{hierarchical regularized linear model}, trong đó mỗi
+cửa hàng có 40 hệ số riêng được shrink về hệ số chung của toàn chuỗi bằng một penalty riêng. Model vẫn tuyến tính theo
+tham số và vẫn là một bài toán regularized least squares, nhưng có $d=45.065$ tham số và Hessian có condition number rất
+lớn do tương quan mạnh giữa các feature lịch sử, cũng như giữa hệ số chung và hệ số riêng.
+
+Điều này dẫn tới vế thứ hai của đề tài: bài toán huấn luyện. Các kết quả gần đây \cite{ap2023a,ap2023b,ba2025} chứng minh
+rằng Gradient Descent (GD) và Proximal GD có thể được tăng tốc chỉ bằng cách thay dãy step size bằng \emph{Silver
+schedule}, một dãy được tính trước từ hằng số smoothness $M$ và hằng số strong convexity $m$, qua đó giảm độ phức tạp từ
+$O(\kappa)$ xuống $O(\kappa^{0{,}7864})$ mà không cần momentum. Tuy vậy, tốc độ này vẫn phụ thuộc trực tiếp vào $\kappa$.
+Báo cáo khai thác cấu trúc của design matrix trong bài toán bán lẻ để giảm $\kappa$ bằng preconditioning, trong khi thuật
+toán vẫn là GD với step size tính trước.
+
+\paragraph{Đóng góp.}
+\begin{enumerate}
+  \item \textbf{Hierarchical regularized linear model} cho dự báo doanh số theo cửa hàng (\S\ref{sec:hier}). Cấu trúc
+        arrowhead của Gram matrix cho phép lưu trữ model với chi phí $O(p^2+Skp)$ thay vì $O(d^2)$, tìm nghiệm chính
+        xác bằng Schur complement, và thực hiện mỗi iteration GD với chi phí không phụ thuộc vào số dòng dữ liệu.
+  \item \textbf{Feature engineering không có data leakage} cho horizon 48 ngày (\S\ref{sec:data}), gồm lag feature,
+        Empirical Bayes profile, closure-run feature và forecast-origin feature cho direct multi-horizon forecasting.
+  \item \textbf{Preconditioned Silver GD} (\S\ref{sec:training}): dựa trên phân tích phổ của Gram matrix, áp dụng Jacobi
+        preconditioning cho các bài toán composite và block preconditioning cho Ridge phẳng cũng như hierarchical Ridge,
+        kết hợp với best-iterate output.
+  \item \textbf{Đánh giá rolling-origin} trên bốn cửa sổ 48 ngày (\S\ref{sec:exp}), so sánh với LightGBM, XGBoost,
+        HistGradientBoosting và RandomForest trên cùng bộ feature và cùng thủ tục chọn siêu tham số bằng
+        cross-validation, kèm phân tích nguồn gốc của sai số.
+\end{enumerate}
+
+\subsection{Các công trình liên quan}
+\paragraph{Dự báo doanh số Rossmann.} Cuộc thi Rossmann Store Sales trên Kaggle \cite{kaggle} được giải chủ yếu bằng
+gradient boosting kết hợp với feature engineering theo lịch và theo cửa hàng. Một lời giải tiêu biểu dùng entity
+embedding cho các biến phân loại \cite{guo2016}, cho thấy việc học biểu diễn riêng cho từng cửa hàng có vai trò quan
+trọng. Báo cáo này theo đuổi cùng mục tiêu, nhưng trong khuôn khổ một model tuyến tính và convex.
+
+\paragraph{Hierarchical model và partial pooling.} Cho phép hệ số thay đổi theo nhóm nhưng shrink về một giá trị chung
+là ý tưởng trung tâm của multilevel model \cite{gelman}. Ước lượng MAP của một linear mixed model với random effect
+Gauss trùng với nghiệm của một bài toán Ridge có penalty theo từng tầng; báo cáo khai thác sự tương đương này để thu được
+một bài toán tối ưu có cấu trúc đặc biệt.
+
+\paragraph{Step size cho Gradient Descent.} Chebyshev schedule \cite{young} đạt tốc độ tối ưu cho hàm bậc hai nhưng không
+có bảo đảm cho hàm convex tổng quát. Các phương pháp có momentum \cite{nesterov,fista} đạt tốc độ $O(\sqrt\kappa)$ nhưng
+thay đổi bản chất của thuật toán. Silver schedule \cite{ap2023a,ap2023b} là kết quả đầu tiên chứng minh GD thuần túy có
+thể vượt qua tốc độ $O(\kappa)$; \cite{ba2025} mở rộng kết quả này cho Proximal GD.
+
+\paragraph{Đánh giá dự báo chuỗi thời gian.} Rolling-origin evaluation \cite{tashman} lặp lại thủ tục huấn luyện và
+kiểm tra tại nhiều thời điểm cắt liên tiếp. Cách đánh giá này cho ước lượng sai số ổn định hơn một holdout duy nhất, và
+khác với cross-validation ngẫu nhiên, không làm rò rỉ thông tin tương lai vào tập huấn luyện.
+
+\paragraph{Tổ chức báo cáo.} Mục~\ref{sec:theory} trình bày cơ sở lý thuyết của Silver schedule. Mục~\ref{sec:data} mô
+tả dữ liệu, feature và cách xử lý outlier. Mục~\ref{sec:method} trình bày hierarchical model và phương pháp huấn luyện.
+Mục~\ref{sec:exp} báo cáo kết quả thực nghiệm, và Mục~\ref{sec:conclusion} tổng kết báo cáo.

@@ -1,0 +1,171 @@
+% ============================================================
+\section{Phương pháp đề xuất}\label{sec:method}
+% ============================================================
+Phương pháp gồm hai thành phần tương ứng với hai vế của đề tài. Mục~\ref{sec:hier} xây dựng hierarchical regularized
+linear model, trong đó hệ số chung của toàn chuỗi và hệ số riêng của từng cửa hàng chịu các penalty khác nhau.
+Mục~\ref{sec:training} trình bày phương pháp huấn luyện \emph{preconditioned Silver GD}: dựa trên phân tích phổ, bài toán
+được đổi sang một hệ tọa độ có condition number nhỏ hơn, trong đó Silver schedule được áp dụng mà không cần momentum.
+Hình~\ref{fig:pipeline} tóm tắt toàn bộ pipeline.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=5mm, every node/.style={font=\footnotesize}]
+\node[draw, rounded corners, fill=blue!6, text width=3.4cm, align=center] (a) {Rossmann CSV\\(train/test/store)};
+\node[draw, rounded corners, fill=blue!6, text width=3.4cm, align=center, right=of a] (b) {Leak-free features\\global $x_i$, local $z_i$};
+\node[draw, rounded corners, fill=blue!6, text width=3.4cm, align=center, right=of b] (c) {Block-sparse Gram matrix\\$G_{gg}$, $G_{gs}$, $G_{ss}$};
+\node[draw, rounded corners, fill=orange!10, text width=3.4cm, align=center, below=7mm of c] (d) {Block preconditioner\\$P=R^\top R$};
+\node[draw, rounded corners, fill=orange!10, text width=3.4cm, align=center, left=of d] (e) {Silver GD\\+ best-iterate output};
+\node[draw, rounded corners, fill=green!8, text width=3.4cm, align=center, left=of e] (f) {Rolling-origin evaluation\\(RMSPE trên 4 cửa sổ)};
+\draw[-latex] (a)--(b); \draw[-latex] (b)--(c); \draw[-latex] (c)--(d); \draw[-latex] (d)--(e); \draw[-latex] (e)--(f);
+\end{tikzpicture}
+\caption{Pipeline của hệ thống.}\label{fig:pipeline}
+\end{figure}
+
+% ------------------------------------------------------------
+\subsection{Hierarchical regularized linear model}\label{sec:hier}
+% ------------------------------------------------------------
+\paragraph{Động cơ.} Trong linear model phẳng, one-hot của cửa hàng chỉ cho phép mỗi cửa hàng có mức doanh số riêng (cùng
+một vài tương tác như Store$\times$Promo), còn hiệu ứng của thứ trong tuần, tháng, khuyến mãi và các lag được dùng chung
+cho toàn chuỗi. Trên thực tế, các hiệu ứng này khác nhau đáng kể giữa các cửa hàng: cửa hàng trong trung tâm thương mại
+bán mạnh vào thứ Bảy, cửa hàng gần trường học chịu ảnh hưởng của kỳ nghỉ, cửa hàng ở khu du lịch có mùa vụ riêng. Ở thái
+cực ngược lại, huấn luyện 1.115 model độc lập chỉ cho mỗi model khoảng 700 dòng dữ liệu và dẫn tới overfitting.
+Hierarchical model nằm giữa hai thái cực: hệ số riêng của mỗi cửa hàng được shrink về hệ số chung, với mức độ shrink do
+penalty và lượng dữ liệu của cửa hàng quyết định.
+
+\paragraph{Mô hình.} Với dòng $i$ thuộc cửa hàng $s(i)$, global feature $x_i\in\mathbb{R}^p$ ($p=465$) và local feature
+$z_i\in\mathbb{R}^k$ ($k=40$), dự báo có dạng
+\[
+\hat y_i=x_i^\top\beta+z_i^\top\gamma_{s(i)},\qquad \beta\in\mathbb{R}^p,\quad \gamma_1,\dots,\gamma_S\in\mathbb{R}^k,\quad S=1115,
+\]
+và tham số được ước lượng bằng cách giải
+\begin{equation}\label{eq:hier}
+\min_{\beta,\gamma}\ F(\beta,\gamma)=\frac1{2}\sum_{i=1}^N c_i\bigl(y_i-x_i^\top\beta-z_i^\top\gamma_{s(i)}\bigr)^2
++\frac{\lambda_g}2\|\beta\|^2+\frac{1}2\sum_{s=1}^S\gamma_s^\top\Lambda_s\gamma_s,
+\end{equation}
+trong đó $c_i\propto e^{-a_i/\tau}$ (chuẩn hóa $\sum_ic_i=1$) là time-decay weight theo tuổi $a_i$ (tính bằng năm) của
+dòng dữ liệu, và $\Lambda_s=\lambda_s I_k$. Do $x_i$ chứa các feature của $z_i$ dưới dạng global (intercept, thứ, tháng,
+Promo, lag, \dots), $\gamma_s$ biểu diễn \emph{độ lệch} của cửa hàng $s$ so với hiệu ứng chung, và penalty
+$\lambda_s\|\gamma_s\|^2$ kéo độ lệch này về 0 khi cửa hàng có ít bằng chứng. Bài toán \eqref{eq:hier} chính là ước
+lượng MAP của một linear mixed model với random effect $\gamma_s\sim\mathcal N(0,\sigma^2\lambda_s^{-1}I)$ (partial
+pooling \cite{gelman}). Tổng số tham số là $d=p+Sk=45.065$.
+
+\paragraph{Cấu trúc của Gram matrix.} Hessian của $F$ là $H=G+\Lambda$, với $G=\sum_ic_i\,\phi_i\phi_i^\top$ và
+$\phi_i=(x_i,\ e_{s(i)}\otimes z_i)$. Vì mỗi dòng chỉ thuộc một cửa hàng, $G$ có cấu trúc arrowhead:
+\[
+G=\begin{pmatrix}G_{gg}&G_{gs,1}^\top&\cdots&G_{gs,S}^\top\\ G_{gs,1}&G_{ss,1}&&\\ \vdots&&\ddots&\\ G_{gs,S}&&&G_{ss,S}\end{pmatrix},
+\quad G_{gg}=\sum_ic_ix_ix_i^\top,\ G_{gs,s}=\sum_{s(i)=s}c_iz_ix_i^\top,\ G_{ss,s}=\sum_{s(i)=s}c_iz_iz_i^\top.
+\]
+Thay vì $d^2\approx2\cdot10^9$ phần tử của ma trận đầy đủ, chỉ cần lưu $p^2+S(kp+k^2)\approx2{,}3\cdot10^7$ số. Ma trận
+$G$ được tích lũy trong một lần duyệt dữ liệu theo từng khối 100.000 dòng; sau đó mỗi phép nhân $Hv$ có chi phí
+$O(p^2+Skp)$, không phụ thuộc vào $N$.
+
+\paragraph{Nghiệm chính xác.} Đặt $A_s=G_{ss,s}+\Lambda_s$. Thế $\gamma_s=A_s^{-1}(b_s-G_{gs,s}\beta)$ vào điều kiện tối ưu
+bậc nhất thu được hệ Schur complement kích thước $p\times p$:
+\[
+\Bigl(G_{gg}+\lambda_gI-\sum_sG_{gs,s}^\top A_s^{-1}G_{gs,s}\Bigr)\beta=b_g-\sum_sG_{gs,s}^\top A_s^{-1}b_s.
+\]
+Nghiệm $w^*=(\beta^*,\gamma^*)$ dùng làm chuẩn để đo objective gap của các solver lặp, và cho phép quét lưới siêu tham số
+$(\tau,\lambda_s)$ với chi phí vài giây cho mỗi điểm lưới.
+
+\paragraph{Hiệu chỉnh bias khi dự báo.} Model được huấn luyện trên $\log(1+\text{Sales})$, trong khi RMSPE phạt sai số
+tương đối và phạt dự báo cao hơn thực tế nặng hơn dự báo thấp hơn thực tế. Vì vậy, dự báo cuối cùng là
+$\exp(\hat y_i+\delta)-1$, với hệ số hiệu chỉnh $e^\delta\in[0{,}95;\,1{,}00]$ được chọn trên các fold cross-validation
+(Mục~\ref{sec:exp-setup}), không sử dụng holdout. Thủ tục này được áp dụng như nhau cho mọi model trong so sánh.
+
+% ------------------------------------------------------------
+\subsection{Huấn luyện bằng preconditioned Silver GD}\label{sec:training}
+% ------------------------------------------------------------
+Mục này phân tích bài toán huấn luyện trên bộ feature phẳng $d=3.432$ (Mục~\ref{sec:base-features}), nơi có thể tính đầy
+đủ phổ của Hessian, từ đó thiết kế các preconditioner và tổng quát hóa cho hierarchical model.
+
+\subsubsection{Phân tích phổ của Gram matrix}\label{sec:spectrum}
+Phân tích trị riêng đầy đủ của $G$ cho $\lambda_{\max}(G)=9{,}928$, trị riêng dương nhỏ nhất $1{,}78\cdot10^{-5}$ và
+rank bằng $3.402/3.432$; 30 chiều suy biến xuất phát từ sự phụ thuộc tuyến tính giữa các nhóm one-hot và intercept. Với
+$\lambda_2=5\cdot10^{-4}$, Hessian $H=G+\lambda_2I$ có condition number $\kappa=19.857$.
+
+Phân tích eigenvector làm rõ nguồn gốc của hai đầu phổ. Eigenvector ứng với $\lambda_{\max}$ có 99{,}99\% khối lượng nằm
+trong 87 dense feature, chủ yếu là các profile lịch sử có tương quan mạnh với nhau (\texttt{Hist\_StoreDOW\_Mean},
+\texttt{Lag\_4wk\_Mean}, \texttt{Hist\_StoreDOWPromo\_Mean}). Ngược lại, $\lambda_{\min}$ xấp xỉ $\lambda_2$ và ứng với
+các hướng gần suy biến giữa các cột one-hot của cùng một cửa hàng. Hai quan sát này dẫn tới hai preconditioner: chênh lệch
+thang đo giữa sparse feature và dense feature được xử lý bằng Jacobi preconditioning; tương quan trong nhóm dense feature
+và trong từng cửa hàng được xử lý bằng block preconditioning.
+
+\subsubsection{Jacobi preconditioning cho bài toán composite}\label{sec:jacobi}
+Đổi biến $w=Su$ với $S=\operatorname{diag}(s)$ và $s_i=(G_{ii}+\lambda_2)^{-1/2}$. Hàm mục tiêu theo $u$ là
+\[
+\tilde F(u)=F(Su)=\underbrace{\tfrac12u^\top\!\bigl(S(G+\lambda_2I)S\bigr)u-(Sb)^\top u+c}_{\tilde f(u)}
++\underbrace{\textstyle\sum_i\lambda_1s_i|u_i|}_{\tilde h(u)}.
+\]
+Do $\tilde h$ vẫn separable theo từng tọa độ, $\operatorname{prox}_{\alpha\tilde h}$ vẫn là soft-thresholding với ngưỡng
+$\alpha\lambda_1s_i$ cho tọa độ $i$. Các định lý trong \cite{ap2023a,ap2023b,ba2025} áp dụng nguyên vẹn cho bài toán theo
+$u$, với $\tilde M=\lambda_{\max}(S(G+\lambda_2I)S)$ và $\tilde m=\lambda_{\min}(S(G+\lambda_2I)S)$. Với Huber--L2, các
+cận chứng minh được $\tilde M=\lambda_{\max}(SGS)+\lambda_2\max_is_i^2$ và $\tilde m=\lambda_2\min_is_i^2$ được sử dụng.
+
+Jacobi preconditioning không làm giảm $\kappa$ (Bảng~\ref{tab:spectrum}), nhưng vẫn có tác dụng với các bài toán không
+strongly convex. Cận của \cite{ba2025} có dạng $F(w_n)-F^*\lesssim n^{-1{,}27}\,M\|w_0-w^*\|^2$. Các sparse feature có
+second moment chỉ khoảng $1/1115$, nên hệ số tối ưu tương ứng có độ lớn chênh lệch nhiều so với hệ số của dense feature.
+Sau khi đổi biến, mọi cột có cùng thang đo, và $\tilde M\|u_0-u^*\|^2$ nhỏ hơn $M\|w_0-w^*\|^2$ nhiều bậc độ lớn.
+
+\subsubsection{Block preconditioning cho Ridge phẳng}\label{sec:block}
+Vì $\kappa$ lớn chủ yếu do tương quan giữa các cột chứ không do thang đo, cần một preconditioner nắm bắt được các tương
+quan đó. Dựa trên kết quả phân tích phổ, preconditioner được chọn là
+\[
+P=\operatorname{blockdiag}\Bigl(G_{\text{dense}}+\lambda_2I_{87},\ \bigl\{G_{[\text{Store}_j,\ \text{Store}_j\!\times\!\text{Promo},\ \text{Store}_j\!\times\!\text{Sat}]}+\lambda_2I_3\bigr\}_{j=1}^{1115}\Bigr)=R^\top R,
+\]
+và GD được thực hiện theo biến $u=Rw$. Ma trận $R$ được tính bằng phân tích Cholesky trên từng block (một block
+$87\times87$ và 1.115 block $3\times3$), chỉ một lần trước khi huấn luyện. Bảng~\ref{tab:spectrum} cho thấy block
+preconditioning giảm $\kappa$ từ 19.857 xuống 11{,}9. Với penalty $\ell_1$, phép biến đổi này làm $\tilde h$ mất tính
+separable và proximal operator không còn dạng đóng, nên block preconditioning chỉ được áp dụng cho Ridge.
+
+\begin{table}[h]
+\centering\small
+\caption{Condition number của $H=G+\lambda_2I$ (bộ feature phẳng) với các preconditioner.}\label{tab:spectrum}
+\begin{tabular}{lccc}
+\toprule
+$\lambda_2$ & Không preconditioning & Jacobi & Block (dense + $3\times3$ mỗi cửa hàng)\\
+\midrule
+$5\cdot10^{-4}$ & 19.857 & 22.219 & \textbf{11{,}9}\\
+$2\cdot10^{-3}$ & 4.965 & 5.324 & \textbf{4{,}2}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Block preconditioning cho hierarchical Ridge}\label{sec:hier-precond}
+Cấu trúc arrowhead của $G$ dẫn tới một preconditioner cùng dạng:
+\[
+P=\operatorname{blockdiag}\bigl(G_{gg}+\lambda_gI,\ A_1,\dots,A_S\bigr)=R^\top R,
+\]
+được tính bằng phân tích Cholesky trên một block $p\times p$ và $S$ block $k\times k$. Theo biến $u=Rw$, Hessian trở thành
+$R^{-\top}HR^{-1}$: tương quan bên trong khối global và bên trong từng cửa hàng được khử hoàn toàn, chỉ còn lại tương quan
+giữa hệ số global và hệ số local. Đây là tổng quát hóa trực tiếp của preconditioner ở Mục~\ref{sec:block}, trong đó
+block $3\times3$ của mỗi cửa hàng được thay bằng block $40\times40$.
+
+\subsubsection{Best-iterate output}\label{sec:best}
+Theorem 1.1 của \cite{ap2023a} bảo đảm khoảng cách $\|w_n-w^*\|^2$ tại $n=2^k$ nhưng không bảo đảm objective gap. Trong
+khi đó, bước cuối của mỗi khối dyadic, $b_{2^k}$, lại là step size lớn nhất của schedule (với $\kappa=19.857$,
+$\alpha M\approx7.107$). Bước này giảm mạnh sai số trên các hướng có độ cong nhỏ, nhưng tạm thời khuếch đại sai số trên các
+hướng có độ cong lớn, vốn có trọng số lớn nhất trong $f(w)-f^*=\tfrac12(w-w^*)^\top H(w-w^*)$. Do đó, iterate tại dyadic
+checkpoint có thể có objective gap lớn hơn nhiều so với các iterate ngay trước nó.
+
+Theo gợi ý trả về best iterate trong \cite{ba2025}, solver lưu lại iterate có giá trị $F$ nhỏ nhất trên toàn bộ quỹ đạo.
+Với Gram matrix, $f(w)=\tfrac12w^\top(Gw)-b^\top w+c$ được tính từ tích $Gw$ vốn đã cần cho gradient, nên chi phí phát sinh
+không đáng kể. Thuật toán hoàn chỉnh được tóm tắt trong Hình~\ref{alg:psgd}.
+
+\begin{figure}[h]
+\centering
+\fbox{\begin{minipage}{0.92\linewidth}\small
+\textbf{Preconditioned Silver GD}\\[2pt]
+\textbf{Input:} Gram matrix $G$ (hoặc các block $G_{gg}$, $G_{gs}$, $G_{ss}$), $b$, các hệ số regularization, horizon
+$n$, loại preconditioner (Jacobi hoặc block).
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+  \item Tính preconditioner: $S$ (Jacobi) hoặc $R$ bằng phân tích Cholesky trên từng block (block); đặt $w=Su$ hoặc
+        $w=R^{-1}u$.
+  \item Tính $\tilde M$, $\tilde m$ của bài toán theo $u$ (Lanczos hoặc cận giải tích) và Silver schedule
+        $\{\alpha_t\}_{t<n}$ tương ứng.
+  \item Với $t=0,\dots,n-1$: $u_{t+1}=\operatorname{prox}_{\alpha_t\tilde h}\bigl(u_t-\alpha_t\nabla\tilde f(u_t)\bigr)$;
+        nếu $\tilde F(u_{t+1})<\tilde F(u_{\text{best}})$ thì gán $u_{\text{best}}\leftarrow u_{t+1}$.
+  \item \textbf{Output:} $w$ ứng với $u_{\text{best}}$.
+\end{enumerate}
+\end{minipage}}
+\caption{Preconditioned Silver GD.}\label{alg:psgd}
+\end{figure}

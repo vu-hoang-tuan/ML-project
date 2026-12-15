@@ -1,0 +1,31 @@
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.ruff_cache/
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# Raw Kaggle dataset & local reference PDFs
+rossmann-store-sales/
+rossmann-store-sales.zip
+papers/
+*.pdf
+!report/main.pdf
+!report/figures/*.pdf
+
+# OS / IDE artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# LaTeX build artifacts (keep main.pdf)
+report/*.aux
+report/*.log
+report/*.toc
+report/*.out
+report/build.log
+Retail-Demand-Forecasting.zip
